@@ -5,12 +5,20 @@ import { notify, findSensitive } from '../realtime.js';
 
 const router = Router();
 
-async function attachExtras(list, userId) {
+async function attachExtras(list, userId, firstOnly = false) {
   if (!list.length) return list;
   const ids = list.map(p => p.id);
-  const imgs = await query(
-    `SELECT product_id,path FROM product_images WHERE product_id IN (${ids.map(() => '?').join(',')}) ORDER BY sort,id`, ids
-  );
+  const marks = ids.map(() => '?').join(',');
+  const imgs = firstOnly
+    ? await query(
+        `SELECT product_id,path FROM (
+           SELECT product_id,path,ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY sort,id) rn
+           FROM product_images WHERE product_id IN (${marks})
+         ) x WHERE rn=1`, ids
+      )
+    : await query(
+        `SELECT product_id,path FROM product_images WHERE product_id IN (${marks}) ORDER BY sort,id`, ids
+      );
   const favs = await query(
     `SELECT product_id FROM favorites WHERE user_id=? AND product_id IN (${ids.map(() => '?').join(',')})`,
     [userId, ...ids]
@@ -42,12 +50,12 @@ router.get('/', auth, async (req, res) => {
   if (onlyOnSale === '1') conds.push("p.status='在售'");
   const order = sort === 'price' ? 'p.price ASC' : 'p.id DESC';
   const list = await query(`${SELECT_PRODUCT} WHERE ${conds.join(' AND ')} ORDER BY ${order}`, params);
-  res.json(await attachExtras(list, req.user.id));
+  res.json(await attachExtras(list, req.user.id, true));
 });
 
 router.get('/mine', auth, async (req, res) => {
   const list = await query(`${SELECT_PRODUCT} WHERE p.seller_id=? ORDER BY p.id DESC`, [req.user.id]);
-  res.json(await attachExtras(list, req.user.id));
+  res.json(await attachExtras(list, req.user.id, true));
 });
 
 router.get('/favorites', auth, async (req, res) => {
@@ -55,7 +63,7 @@ router.get('/favorites', auth, async (req, res) => {
     `${SELECT_PRODUCT} JOIN favorites f ON f.product_id=p.id AND f.user_id=? ORDER BY f.created_at DESC`,
     [req.user.id]
   );
-  res.json(await attachExtras(list, req.user.id));
+  res.json(await attachExtras(list, req.user.id, true));
 });
 
 router.get('/orders', auth, async (req, res) => {

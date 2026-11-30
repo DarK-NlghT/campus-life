@@ -155,7 +155,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS product_images (
     id INT AUTO_INCREMENT PRIMARY KEY,
     product_id INT NOT NULL,
-    path VARCHAR(255) NOT NULL,
+    path MEDIUMTEXT NOT NULL,
     sort INT NOT NULL DEFAULT 0,
     KEY idx_product (product_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -252,7 +252,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS report_images (
     id INT AUTO_INCREMENT PRIMARY KEY,
     report_id INT NOT NULL,
-    path VARCHAR(255) NOT NULL,
+    path MEDIUMTEXT NOT NULL,
     KEY idx_report (report_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
@@ -298,7 +298,7 @@ export async function initDb() {
     ...baseOptions(),
     database: DB.database,
     waitForConnections: true,
-    connectionLimit: 10,
+    connectionLimit: Number(process.env.DB_POOL || 10),
     dateStrings: true,
     charset: 'utf8mb4'
   });
