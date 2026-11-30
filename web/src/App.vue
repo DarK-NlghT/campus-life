@@ -1,0 +1,79 @@
+<template>
+  <div v-if="isLogin"><router-view /></div>
+  <div v-else>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand"><span class="brand-mark">校</span><span>校园生活助手</span></div>
+        <nav class="nav">
+          <router-link v-for="n in navs" :key="n.to" :to="n.to" :class="{ active: isActive(n) }">
+            {{ n.label }}
+            <span v-if="n.to === '/messages' && unread > 0" class="badge">{{ unread > 99 ? '99+' : unread }}</span>
+          </router-link>
+        </nav>
+        <div class="me-chip">
+          <span class="avatar sm">{{ (auth.user?.name || '?').charAt(0) }}</span>
+          <span>{{ auth.user?.name }}</span>
+          <button class="btn btn-ghost btn-sm" @click="logout">退出</button>
+        </div>
+      </div>
+    </header>
+    <router-view :key="$route.fullPath" />
+    <div class="toast" :class="{ show: ui.visible }">{{ ui.text }}</div>
+  </div>
+</template>
+
+<script setup>
+import { computed, onMounted, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuth } from './stores/auth';
+import { useUi } from './stores/ui';
+import { connectSocket, disconnectSocket, getSocket } from './socket';
+
+const auth = useAuth();
+const ui = useUi();
+const route = useRoute();
+const router = useRouter();
+
+const isLogin = computed(() => route.meta.plain);
+const unread = computed(() => auth.stats.unread || 0);
+
+const navs = computed(() => {
+  const list = [
+    { to: '/home', label: '首页', match: ['/home'] },
+    { to: '/plaza', label: '搭子', match: ['/plaza', '/invite', '/publish', '/group-recs'] },
+    { to: '/market', label: '二手', match: ['/market', '/product', '/sell'] },
+    { to: '/messages', label: '消息', match: ['/messages', '/chat', '/group', '/trade'] },
+    { to: '/my', label: '我的', match: ['/my', '/reviews', '/profile'] }
+  ];
+  if (auth.user?.role === 'admin') list.push({ to: '/admin/dashboard', label: '管理后台', match: ['/admin'] });
+  return list;
+});
+
+function isActive(n) {
+  return n.match.some(m => route.path === m || route.path.startsWith(m + '/'));
+}
+
+function logout() {
+  disconnectSocket();
+  auth.logout();
+  router.push('/login');
+}
+
+function bindSocket() {
+  const s = connectSocket();
+  if (!s) return;
+  s.off('notification:new');
+  s.on('notification:new', async n => {
+    ui.toast(n.title);
+    try { await auth.fetchMe(); } catch { /* ignore */ }
+  });
+}
+
+onMounted(() => {
+  if (auth.token) bindSocket();
+});
+
+watch(() => auth.token, token => {
+  if (token) bindSocket();
+});
+</script>
