@@ -10,8 +10,8 @@ export function fmtDateTime(v) {
 }
 
 export function statusCls(st) {
-  if (['已匹配', '通过', '已通过', '启用', '已同意', '已售出', '已加入', '已生效', '开放', '正常', '已完成'].includes(st)) return 'done';
-  if (['待审核', '待确认', '待处理', '招募中', '待赴约', '待自提', '申请中', '待审批', '未生效', '临时禁用'].includes(st)) return 'wait';
+  if (['已匹配','通过','已通过','启用','已同意','已售出','已加入','已生效','开放','正常','已完成'].includes(st)) return 'done';
+  if (['待审核','待确认','待处理','招募中','待赴约','待自提','申请中','待审批','未生效','临时禁用'].includes(st)) return 'wait';
   return 'cancel';
 }
 

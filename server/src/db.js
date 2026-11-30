@@ -33,6 +33,7 @@ const SCHEMA = [
     role ENUM('user','admin') NOT NULL DEFAULT 'user',
     status ENUM('正常','临时禁用','永久封号') NOT NULL DEFAULT '正常',
     bio VARCHAR(255) NOT NULL DEFAULT '',
+    avatar MEDIUMTEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_role (role)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -52,8 +53,9 @@ const SCHEMA = [
     place VARCHAR(80) NOT NULL,
     need_count INT NOT NULL DEFAULT 2,
     note VARCHAR(255) NOT NULL DEFAULT '',
-    status ENUM('招募中','待确认','已匹配','已取消') NOT NULL DEFAULT '招募中',
+    status ENUM('招募中','待确认','已匹配','已取消','已完成') NOT NULL DEFAULT '招募中',
     group_type ENUM('临时','长久') NOT NULL DEFAULT '临时',
+    completed_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_user (user_id),
     KEY idx_time (start_time)
@@ -304,7 +306,26 @@ export async function initDb() {
   });
 
   for (const sql of SCHEMA) await pool.query(sql);
+  await migrate();
   await seed();
+}
+
+// 对已有表做字段补齐（生产环境数据库不会因为 CREATE TABLE IF NOT EXISTS 自动加新列）
+async function migrate() {
+  const cols = await query('SHOW COLUMNS FROM users');
+  const colNames = new Set(cols.map(c => c.Field));
+  if (!colNames.has('avatar')) {
+    try { await pool.query('ALTER TABLE users ADD COLUMN avatar MEDIUMTEXT NULL AFTER bio'); } catch {}
+  }
+  const icols = await query('SHOW COLUMNS FROM invites');
+  const iNames = new Set(icols.map(c => c.Field));
+  if (!iNames.has('completed_at')) {
+    try { await pool.query('ALTER TABLE invites ADD COLUMN completed_at DATETIME NULL AFTER group_type'); } catch {}
+  }
+  // 扩充 ENUM status 值
+  try {
+    await pool.query("ALTER TABLE invites MODIFY COLUMN status ENUM('招募中','待确认','已匹配','已取消','已完成') NOT NULL DEFAULT '招募中'");
+  } catch {}
 }
 
 export function db() {

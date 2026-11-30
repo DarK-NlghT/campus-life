@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
-import { auth } from '../auth.js';
+import { auth, checkSilence } from '../auth.js';
 import { emitPrivate, findSensitive } from '../realtime.js';
 
 const router = Router();
@@ -74,7 +74,7 @@ router.get('/:id', auth, async (req, res) => {
   });
 });
 
-router.post('/:id/messages', auth, async (req, res) => {
+router.post('/:id/messages', auth, checkSilence, async (req, res) => {
   const c = await loadChat(Number(req.params.id), req.user.id);
   if (!c) return res.status(404).json({ message: '私聊不存在或无权访问' });
   const content = String((req.body || {}).content || '').trim().slice(0, 500);

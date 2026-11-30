@@ -5,42 +5,41 @@
       <div class="ps">群聊、买卖沟通与系统提醒分开查看</div>
     </div>
     <div class="seg">
-      <button :class="{ on: tab === 'group' }" @click="tab = 'group'">搭子群聊</button>
+      <button :class="{ on: tab === 'group' }" @click="tab = 'group'">搭子匹配</button>
       <button :class="{ on: tab === 'trade' }" @click="tab = 'trade'">二手沟通</button>
       <button :class="{ on: tab === 'remind' }" @click="tab = 'remind'">消息提醒</button>
     </div>
 
     <div style="margin-top:16px">
       <template v-if="tab === 'group'">
-        <div v-if="privates.length" style="margin-bottom:14px">
-          <div class="tiny" style="margin:4px 2px 8px">一对一搭子私聊</div>
-          <div v-for="c in privates" :key="'p' + c.id" class="single" style="margin-bottom:12px;cursor:pointer;padding:22px 24px" @click="$router.push('/pchat/' + c.id)">
-            <div class="row between">
-              <div class="row" style="gap:12px;min-width:0">
-                <span class="avatar lg">{{ c.peerName.charAt(0) }}</span>
-                <div style="min-width:0">
-                  <div style="font-size:16px;font-weight:700">{{ c.peerName }}</div>
-                  <div class="tiny">{{ c.title }} · {{ c.place }}</div>
-                  <div class="tiny" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px">
-                    {{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '已接受邀约，可以开始沟通了' }}
-                  </div>
-                </div>
-              </div>
-              <span class="tag">一对一</span>
-            </div>
-          </div>
-        </div>
-        <div v-if="!groups.length && !privates.length" class="single"><div class="empty">还没有加入任何群聊</div></div>
-        <div v-for="g in groups" :key="g.id" class="single" style="margin-bottom:12px;cursor:pointer;padding:22px 24px" @click="$router.push('/chat/' + g.id)">
+        <!-- 一对一搭子 -->
+        <div class="h3" style="margin-bottom:10px">一对一</div>
+        <div v-if="!privates.length" class="single empty-box"><div class="empty">暂无一对一私聊</div></div>
+        <div v-for="c in privates" :key="'p' + c.id" class="single chat-item" @click="$router.push('/pchat/' + c.id)">
           <div class="row between">
             <div class="row" style="gap:12px;min-width:0">
-              <span class="avatar lg">{{ g.name.charAt(0) }}</span>
+              <span class="avatar lg" :style="{ background: 'linear-gradient(135deg,#2F91DA,#0067C5)' }">{{ c.peerName.charAt(0) }}</span>
+              <div style="min-width:0">
+                <div style="font-size:16px;font-weight:700">{{ c.peerName }}</div>
+                <div class="tiny">{{ c.title }} · {{ c.place }}</div>
+                <div class="tiny ellipsis">{{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '已接受邀约，可以开始沟通了' }}</div>
+              </div>
+            </div>
+            <span class="tag">一对一</span>
+          </div>
+        </div>
+
+        <!-- 搭子群聊 -->
+        <div class="h3" style="margin:22px 0 10px">搭子群聊</div>
+        <div v-if="!groups.length" class="single empty-box"><div class="empty">还没有加入任何群聊</div></div>
+        <div v-for="g in groups" :key="g.id" class="single chat-item" @click="$router.push('/chat/' + g.id)">
+          <div class="row between">
+            <div class="row" style="gap:12px;min-width:0">
+              <span class="avatar lg" :style="{ background: 'linear-gradient(135deg,#9A6100,#002E6E)' }">{{ g.name.charAt(0) }}</span>
               <div style="min-width:0">
                 <div style="font-size:16px;font-weight:700">{{ g.name }}</div>
                 <div class="tiny">{{ g.memberCount }} / {{ g.capacity }} 人 · {{ g.isOpen ? '对外开放' : '已关闭对外' }}</div>
-                <div class="tiny" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px">
-                  {{ g.lastMessage ? g.lastMessage.user + '：' + g.lastMessage.content : '暂无消息' }}
-                </div>
+                <div class="tiny ellipsis">{{ g.lastMessage ? g.lastMessage.user + '：' + g.lastMessage.content : '暂无消息' }}</div>
               </div>
             </div>
             <div class="row" style="gap:8px">
@@ -52,15 +51,13 @@
       </template>
 
       <template v-else-if="tab === 'trade'">
-        <div v-if="!trades.length" class="single"><div class="empty">暂无买卖沟通</div></div>
-        <div v-for="c in trades" :key="c.id" class="single" style="margin-bottom:12px;cursor:pointer;padding:22px 24px" @click="$router.push('/trade/' + c.id)">
+        <div v-if="!trades.length" class="single empty-box"><div class="empty">暂无买卖沟通</div></div>
+        <div v-for="c in trades" :key="c.id" class="single chat-item" @click="$router.push('/trade/' + c.id)">
           <div class="row between">
             <div>
               <div style="font-size:16px;font-weight:700">{{ c.title }}</div>
               <div class="tiny">{{ c.role === 'buyer' ? '卖家' : '买家' }}：{{ c.peerName }} · ¥{{ c.price.toFixed(2) }}</div>
-              <div class="tiny" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:380px">
-                {{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '暂无消息' }}
-              </div>
+              <div class="tiny ellipsis">{{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '暂无消息' }}</div>
             </div>
             <span class="status" :class="c.productStatus === '在售' ? 'done' : 'cancel'">{{ c.productStatus }}</span>
           </div>
@@ -72,8 +69,8 @@
           <span class="tiny">共 {{ notifications.length }} 条提醒</span>
           <button class="link" @click="readAll">全部标为已读</button>
         </div>
-        <div v-if="!notifications.length" class="single"><div class="empty">暂无消息提醒</div></div>
-        <div v-for="n in notifications" :key="n.id" class="single" style="margin-bottom:10px;padding:20px 24px;cursor:pointer" @click="openNotice(n)">
+        <div v-if="!notifications.length" class="single empty-box"><div class="empty">暂无消息提醒</div></div>
+        <div v-for="n in notifications" :key="n.id" class="single notice-item" @click="openNotice(n)">
           <div class="row between">
             <div class="row" style="gap:8px">
               <span class="tag">{{ n.category }}</span>

@@ -27,11 +27,17 @@
         </div>
 
         <div class="notice" style="margin-top:18px">
-          <template v-if="invite.oneToOne">
+          <template v-if="invite.status === '已完成'">
+            本次邀约已由发起人标记为完成。你可以去「评价中心」给一起参与的搭子们互评一下。
+          </template>
+          <template v-else-if="invite.status === '已取消'">
+            本次邀约已取消。
+          </template>
+          <template v-else-if="invite.oneToOne">
             这是一对一搭子邀约：不创建群聊，对方接受后双方直接进入一对一私聊沟通具体安排。
           </template>
           <template v-else>
-            匹配通过后系统自动拉你进活动群聊，群内聊天和提醒实时同步；不想让外人加入可由群主关闭对外。
+            匹配通过后系统自动拉你进活动群聊，群内聊天和提醒实时同步。
           </template>
         </div>
 
@@ -39,18 +45,24 @@
           <template v-if="invite.isOwner">
             <button class="btn btn-outline btn-block" disabled>我发起的活动</button>
             <router-link v-if="invite.privateChatId" :to="'/pchat/' + invite.privateChatId" class="btn btn-ghost btn-block">进入一对一私聊</router-link>
-            <button v-else-if="invite.oneToOne" class="btn btn-outline btn-block" disabled>等待同学接受邀约</button>
+            <router-link v-if="invite.groupId" :to="'/chat/' + invite.groupId" class="btn btn-ghost btn-block">进入活动群聊</router-link>
+            <template v-if="invite.status === '已匹配'">
+              <button class="btn btn-primary btn-block" @click="completeInvite">✓ 标记邀约完成（通知大家互评）</button>
+            </template>
+            <template v-else-if="invite.status === '招募中'">
+              <button class="btn btn-outline btn-block" disabled>等待同学加入…</button>
+              <button class="btn btn-danger btn-block" @click="cancelInvite">取消邀约</button>
+            </template>
           </template>
           <template v-else>
             <button v-if="invite.relation === 'joined'" class="btn btn-outline btn-block" disabled>{{ invite.oneToOne ? '已接受邀约' : invite.appliedStatus === '已通过' ? '已加入本次活动' : '已申请 · 等待确认' }}</button>
             <button v-else-if="invite.oneToOne" class="btn btn-primary btn-block" @click="accept">接受邀约（直接私聊）</button>
-            <button v-else class="btn btn-primary btn-block" @click="apply">发起匹配申请</button>
+            <button v-else-if="invite.status === '招募中'" class="btn btn-primary btn-block" @click="apply">发起匹配申请</button>
+            <router-link v-if="invite.groupId && invite.relation !== 'other'" :to="'/chat/' + invite.groupId" class="btn btn-ghost btn-block">进入活动群聊</router-link>
+            <router-link v-if="invite.privateChatId && !invite.isOwner" :to="'/pchat/' + invite.privateChatId" class="btn btn-ghost btn-block">进入一对一私聊</router-link>
+            <button v-if="invite.relation === 'joined' && invite.status === '已完成'" class="btn btn-ghost btn-block" @click="$router.push('/reviews')">去评价中心给搭子互评</button>
           </template>
 
-          <router-link v-if="invite.groupId && invite.relation !== 'other'" :to="'/chat/' + invite.groupId" class="btn btn-ghost btn-block">进入活动群聊</router-link>
-          <router-link v-if="invite.privateChatId && !invite.isOwner" :to="'/pchat/' + invite.privateChatId" class="btn btn-ghost btn-block">进入一对一私聊</router-link>
-          <button v-if="invite.relation === 'joined' && invite.appliedStatus === '已通过' && invite.groupId" class="btn btn-ghost btn-block" @click="showReview = true">结束并评价本次搭子</button>
-          <button v-if="invite.isOwner && invite.status !== '已取消'" class="btn btn-danger btn-block" @click="cancelInvite">取消邀约</button>
           <button class="btn btn-outline btn-block" @click="showReport = true">举报该邀约</button>
         </div>
 
@@ -144,6 +156,13 @@ function cancelInvite() {
   if (!confirm('取消这条邀约？取消后活动群聊会归档。')) return;
   api.post('/invites/' + invite.value.id + '/cancel')
     .then(() => { ui.toast('邀约已取消'); load(); })
+    .catch(e => ui.toast(e.message));
+}
+
+function completeInvite() {
+  if (!confirm('确认标记本次邀约为完成？完成后会通知参与的同学可以互评。')) return;
+  api.post('/invites/' + invite.value.id + '/complete')
+    .then(() => { ui.toast('已标记完成！'); load(); })
     .catch(e => ui.toast(e.message));
 }
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
-import { auth } from '../auth.js';
+import { auth, checkSilence } from '../auth.js';
 import { notify, emitGroup, findSensitive } from '../realtime.js';
 
 const router = Router();
@@ -50,6 +50,7 @@ function mapInvite(r, myTags, relation, appliedStatus) {
     oneToOne: !r.group_id && Number(r.need_count) <= 2,
     relation: rel,
     appliedStatus: appliedStatus || null,
+    completedAt: r.completed_at || null,
     createdAt: r.created_at
   };
 }
@@ -62,11 +63,12 @@ async function context(req) {
   return { userId: req.user.id, tags: tags, appMap };
 }
 
+// 广场：只展示招募中的邀约，已匹配/已完成/已取消的不出现
 router.get('/', auth, async (req, res) => {
   const ctx = await context(req);
   const filterTags = String(req.query.tags || '').split(',').filter(Boolean);
   const sort = req.query.sort === 'time' ? 'time' : 'match';
-  const rows = await inviteRows("WHERE i.status<>'已取消' AND i.user_id<>?", [req.user.id]);
+  const rows = await inviteRows("WHERE i.status='招募中' AND i.user_id<>?", [req.user.id]);
   let list = rows.map(r => {
     const applied = ctx.appMap[r.id];
     const rel = applied === '已通过' || applied === '待确认' ? 'joined' : 'other';
@@ -94,10 +96,57 @@ router.get('/mine', auth, async (req, res) => {
     const ids = (await query(
       'SELECT invite_id FROM invite_applications WHERE user_id=? AND status<>?', [req.user.id, '已拒绝']
     )).map(r => r.invite_id);
-    if (!ids.length) return res.json([]);
-    rows = await inviteRows(`WHERE i.id IN (${ids.map(() => '?').join(',')}) AND i.status<>'已取消'`, ids);
+    if (!ids.length) {
+      // 再检查一对一私聊关联的邀约
+      const pcInvites = await query('SELECT invite_id FROM private_chats WHERE partner_id=? OR owner_id=?', [req.user.id, req.user.id]);
+      const pcIds = pcInvites.map(c => c.invite_id);
+      if (!pcIds.length) return res.json([]);
+      rows = await inviteRows(`WHERE i.id IN (${pcIds.map(() => '?').join(',')}) AND i.status<>'已取消'`, pcIds);
+    } else {
+      rows = await inviteRows(`WHERE i.id IN (${ids.map(() => '?').join(',')}) AND i.status<>'已取消'`, ids);
+    }
   }
   res.json(rows.map(r => mapInvite(r, ctx, type === 'mine' ? 'mine' : 'joined', ctx.appMap[r.id] || null)));
+});
+
+// 邀约日历：返回我发起和我参与的邀约（所有状态）
+router.get('/calendar', auth, async (req, res) => {
+  const ctx = await context(req);
+  const myRows = await inviteRows('WHERE i.user_id=? AND i.status<>?', [req.user.id, '已取消']);
+  const apps = await query(
+    'SELECT invite_id FROM invite_applications WHERE user_id=? AND status<>?', [req.user.id, '已拒绝']
+  );
+  const appIds = apps.map(a => a.invite_id);
+  const joinedRows = appIds.length
+    ? await inviteRows(`WHERE i.id IN (${appIds.map(() => '?').join(',')}) AND i.status<>'已取消'`, appIds)
+    : [];
+  // 一对一私聊
+  const pcInvites = await query(
+    'SELECT invite_id FROM private_chats WHERE owner_id=? OR partner_id=?', [req.user.id, req.user.id]
+  );
+  const pcIds = pcInvites.map(c => c.invite_id);
+  let pcRows = [];
+  if (pcIds.length) {
+    pcRows = await inviteRows(`WHERE i.id IN (${pcIds.map(() => '?').join(',')}) AND i.status<>'已取消'`, pcIds);
+  }
+  const allRows = [...myRows, ...joinedRows, ...pcRows];
+  const seen = new Set();
+  const list = [];
+  for (const r of allRows) {
+    if (seen.has(r.id)) continue;
+    seen.add(r.id);
+    const rel = Number(r.user_id) === Number(req.user.id) ? 'mine' : 'joined';
+    list.push(mapInvite(r, ctx, rel, ctx.appMap[r.id] || null));
+  }
+  // 按日期分组
+  const byDate = {};
+  for (const inv of list) {
+    const date = inv.time.slice(0, 10);
+    if (!byDate[date]) byDate[date] = [];
+    byDate[date].push(inv);
+  }
+  const entries = Object.entries(byDate).sort(([a], [b]) => a.localeCompare(b));
+  res.json({ list, byDate: entries.map(([date, items]) => ({ date, items })) });
 });
 
 router.get('/:id', auth, async (req, res) => {
@@ -273,11 +322,45 @@ router.post('/applications/:id/decision', auth, async (req, res) => {
   res.json({ ok: true, groupId: group.id });
 });
 
+// 发起人完成邀约
+router.post('/:id/complete', auth, async (req, res) => {
+  const id = Number(req.params.id);
+  const inv = await one('SELECT * FROM invites WHERE id=?', [id]);
+  if (!inv) return res.status(404).json({ message: '邀约不存在' });
+  if (inv.user_id !== req.user.id) return res.status(403).json({ message: '只有发起人可以完成邀约' });
+  if (inv.status === '已取消') return res.status(400).json({ message: '已取消的邀约不能完成' });
+  if (inv.status === '已完成') return res.status(400).json({ message: '该邀约已经标记完成' });
+  await query("UPDATE invites SET status='已完成', completed_at=NOW() WHERE id=?", [id]);
+  // 通知参与者可以评价了
+  const members = inv.need_count > 2
+    ? await query('SELECT user_id FROM group_members WHERE group_id=(SELECT id FROM buddy_groups WHERE invite_id=?)', [id])
+    : await query('SELECT partner_id AS user_id FROM private_chats WHERE invite_id=?', [id]);
+  for (const m of members) {
+    if (m.user_id !== req.user.id) {
+      await notify(m.user_id, '搭子', `邀约已完成：${inv.title}`,
+        '活动结束啦！你可以去评价中心和搭子们互评一下吧。', '#/reviews');
+    }
+  }
+  const group = await one('SELECT id FROM buddy_groups WHERE invite_id=?', [id]);
+  if (group) {
+    const msg = await query(
+      'INSERT INTO group_messages (group_id,user_id,content) VALUES (?,?,?)',
+      [group.id, req.user.id, `发起人已将本次邀约标记为完成，感谢大家参与！`]
+    );
+    emitGroup(group.id, 'group:new', {
+      id: msg.insertId, group_id: group.id, user_id: req.user.id, user_name: req.user.name,
+      content: `发起人已将本次邀约标记为完成，感谢大家参与！`, created_at: new Date().toISOString(), system: true
+    });
+  }
+  res.json({ ok: true });
+});
+
 router.post('/:id/cancel', auth, async (req, res) => {
   const id = Number(req.params.id);
   const inv = await one('SELECT * FROM invites WHERE id=?', [id]);
   if (!inv) return res.status(404).json({ message: '邀约不存在' });
   if (inv.user_id !== req.user.id) return res.status(403).json({ message: '只有发起人可以取消邀约' });
+  if (inv.status === '已完成') return res.status(400).json({ message: '已完成的邀约不能取消' });
   await query("UPDATE invites SET status='已取消' WHERE id=?", [id]);
   const group = await one('SELECT * FROM buddy_groups WHERE invite_id=?', [id]);
   if (group) {
@@ -302,5 +385,9 @@ router.post('/:id/cancel', auth, async (req, res) => {
   }
   res.json({ ok: true });
 });
+
+// 消息相关接口加禁言检查
+router.post('/:id/accept', checkSilence, (req, res, next) => next());
+router.post('/:id/apply', checkSilence, (req, res, next) => next());
 
 export default router;

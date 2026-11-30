@@ -35,6 +35,12 @@ export function initSocket(io) {
 
     socket.on('group:send', async ({ groupId, content }, ack) => {
       try {
+        // 禁言检查
+        const fresh = await one('SELECT status FROM users WHERE id=?', [user.id]);
+        if (fresh?.status === '临时禁用') {
+          if (typeof ack === 'function') ack({ error: '你的账号已被禁言，暂时无法发送消息' });
+          return;
+        }
         const gid = Number(groupId);
         const text = String(content || '').trim().slice(0, 1000);
         if (!text) return;
@@ -81,6 +87,12 @@ export function initSocket(io) {
     });
 
     socket.on('trade:send', async ({ conversationId, content }, ack) => {
+      // 禁言检查
+      const fresh = await one('SELECT status FROM users WHERE id=?', [user.id]);
+      if (fresh?.status === '临时禁用') {
+        if (typeof ack === 'function') ack({ error: '你的账号已被禁言，暂时无法发送消息' });
+        return;
+      }
       const text = String(content || '').trim().slice(0, 500);
       if (!text) return;
       const c = await one('SELECT * FROM trade_conversations WHERE id=?', [conversationId]);
@@ -112,6 +124,12 @@ export function initSocket(io) {
     });
 
     socket.on('private:send', async ({ chatId, content }, ack) => {
+      // 禁言检查
+      const fresh = await one('SELECT status FROM users WHERE id=?', [user.id]);
+      if (fresh?.status === '临时禁用') {
+        if (typeof ack === 'function') ack({ error: '你的账号已被禁言，暂时无法发送消息' });
+        return;
+      }
       const text = String(content || '').trim().slice(0, 500);
       if (!text) return;
       const c = await one('SELECT * FROM private_chats WHERE id=?', [chatId]);

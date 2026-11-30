@@ -2,52 +2,83 @@
   <main class="wrap">
     <div class="page-head">
       <div class="pt">搭子广场</div>
-      <div class="ps">按标签筛选，逐条查看邀约，确认后发起匹配申请</div>
+      <div class="ps">勾选标签筛选结伴邀约，按匹配度或时间排序浏览</div>
     </div>
 
     <div class="filters">
       <span v-for="t in allTags" :key="t" class="chip" :class="{ on: selected.includes(t) }" @click="toggleTag(t)">{{ t }}</span>
       <select v-model="sort" @change="load" style="padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12.5px;color:var(--gray)">
-        <option value="match">匹配度优先</option>
+        <option value="match">匹配度从高到低</option>
         <option value="time">时间最近优先</option>
       </select>
       <span class="spacer"></span>
       <span class="index-badge">共 {{ list.length }} 条</span>
+      <button class="btn btn-primary btn-sm" @click="$router.push('/publish')">发布邀约</button>
     </div>
 
     <div v-if="loading" class="single"><div class="empty">加载中…</div></div>
-    <div v-else-if="!list.length" class="single"><div class="empty">暂无符合标签的邀约，换个标签试试</div></div>
-    <template v-else>
-      <div class="single">
+    <div v-else-if="!list.length" class="single"><div class="empty">暂无符合条件的邀约，试试清空标签筛选</div></div>
+
+    <div v-else class="grid2">
+      <div v-for="inv in list" :key="inv.id" class="single card-item" @click="goDetail(inv)">
         <div class="row between" style="align-items:flex-start">
-          <span class="status" :class="statusCls(cur.status)">{{ cur.status }}</span>
-          <div class="score" style="font-size:26px">{{ cur.match }}<small>% 匹配</small></div>
+          <span class="status" :class="statusCls(inv.status)">{{ inv.status }}</span>
+          <div class="match-badge">{{ inv.match }}<small>% 匹配</small></div>
         </div>
-        <div class="item-title" style="margin-top:12px">{{ cur.title }}</div>
-        <div class="item-sub">{{ cur.type }} · 需要 {{ cur.count }} 人 · {{ cur.ownerName }}</div>
-        <div class="item-tags" v-if="cur.oneToOne"><span class="tag">一对一搭子 · 不建群</span></div>
-        <div class="divider"></div>
-        <div class="kv"><span class="k">活动时间</span><span class="v">{{ cur.time }}</span></div>
-        <div class="kv"><span class="k">集合地点</span><span class="v">{{ cur.place }}</span></div>
-        <div class="kv"><span class="k">已确认人数</span><span class="v">{{ cur.approvedCount + 1 }} / {{ cur.count }}</span></div>
-        <div class="kv"><span class="k">备注</span><span class="v" style="max-width:65%">{{ cur.note || '暂无备注' }}</span></div>
+        <div class="card-title">{{ inv.title }}</div>
+        <div class="card-sub">{{ inv.type }} · {{ inv.time }}</div>
+        <div class="card-sub muted">地点：{{ inv.place }} · 还差 {{ inv.count - (inv.approvedCount + 1) }} 人</div>
         <div class="item-tags">
-          <span v-for="t in cur.tags" :key="t" class="tag">{{ t }}</span>
+          <span v-for="t in inv.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span>
+          <span v-if="inv.oneToOne" class="tag tag-blue">一对一</span>
         </div>
-        <div class="row between" style="margin-top:20px">
-          <button class="btn btn-outline btn-sm" @click="$router.push('/invite/' + cur.id)">查看详情</button>
-          <button v-if="cur.ownerId === auth.user?.id" class="btn btn-outline btn-sm" disabled>我发起的邀约</button>
-          <button v-else-if="cur.relation === 'joined'" class="btn btn-outline btn-sm" disabled>{{ cur.appliedStatus || '已申请' }}</button>
-          <button v-else-if="cur.oneToOne" class="btn btn-primary btn-sm" @click="accept(cur)">接受邀约</button>
-          <button v-else class="btn btn-primary btn-sm" @click="apply(cur)">发起匹配</button>
+        <div class="row between" style="margin-top:12px">
+          <span class="tiny muted">发起人：{{ inv.ownerName }}</span>
+          <button class="btn btn-primary btn-sm" @click.stop="action(inv)">
+            {{ inv.ownerId === auth.user?.id ? '查看详情' : inv.oneToOne ? '接受邀约' : '发起匹配' }}
+          </button>
         </div>
       </div>
-      <Pager v-model="idx" :total="list.length" label="条邀约" />
-    </template>
+    </div>
 
-    <div class="row between" style="margin-top:18px">
-      <button class="btn btn-primary" @click="$router.push('/publish')">发布邀约</button>
-      <button class="btn btn-outline" @click="$router.push('/group-recs')">热门群聊</button>
+    <!-- 热门群聊推荐区域 -->
+    <div class="page-head" style="margin-top:30px">
+      <div class="pt">热门群聊推荐</div>
+      <div class="ps">加入需要申请，群成员同意后才能进群</div>
+    </div>
+
+    <div class="filters">
+      <span class="spacer"></span>
+      <button class="btn btn-outline btn-sm" @click="$router.push('/group-recs')">全部群聊 ›</button>
+    </div>
+
+    <div v-if="recLoading" class="single"><div class="empty">加载中…</div></div>
+    <div v-else-if="!recs.length" class="single"><div class="empty">暂无推荐群聊</div></div>
+
+    <div v-else class="grid2">
+      <div v-for="g in recs" :key="g.id" class="single card-item" @click="$router.push('/group/' + g.id)">
+        <div class="row between" style="align-items:flex-start">
+          <span class="card-title" style="margin-top:0">{{ g.name }}</span>
+          <span class="tag">{{ g.type }}</span>
+        </div>
+        <div class="card-sub">{{ g.memberCount }} 人 · {{ g.full ? '已满员' : '还差 ' + (g.capacity - g.memberCount) + ' 人' }}</div>
+        <div class="card-sub muted ellipsis">{{ g.desc }}</div>
+        <div class="bar" style="margin-top:12px"><i :style="{ width: Math.min(100, Math.round(g.memberCount / g.capacity * 100)) + '%' }"></i></div>
+        <div class="row between" style="margin-top:12px">
+          <span class="tiny muted">群主：{{ g.ownerName }}</span>
+          <template v-if="g.requestStatus === '待审批'">
+            <button class="btn btn-outline btn-sm" disabled>申请审批中</button>
+          </template>
+          <template v-else-if="g.requestStatus === '已通过'">
+            <button class="btn btn-primary btn-sm" @click.stop="$router.push('/chat/' + g.id)">进入群聊</button>
+          </template>
+          <template v-else>
+            <button class="btn btn-primary btn-sm" :disabled="g.full" @click.stop="requestJoin(g)">
+              {{ g.full ? '已满员' : '申请加入' }}
+            </button>
+          </template>
+        </div>
+      </div>
     </div>
   </main>
 </template>
@@ -56,7 +87,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api';
-import Pager from '../components/Pager.vue';
 import { statusCls } from '../utils';
 import { useUi } from '../stores/ui';
 import { useAuth } from '../stores/auth';
@@ -69,10 +99,10 @@ const allTags = ref(tagsBase);
 const selected = ref([]);
 const sort = ref('match');
 const list = ref([]);
-const idx = ref(0);
 const loading = ref(true);
 
-const cur = computed(() => list.value[idx.value] || {});
+const recs = ref([]);
+const recLoading = ref(true);
 
 async function load() {
   loading.value = true;
@@ -81,11 +111,22 @@ async function load() {
     if (selected.value.length) params.set('tags', selected.value.join(','));
     params.set('sort', sort.value);
     list.value = await api.get('/invites?' + params.toString());
-    idx.value = 0;
   } catch (e) {
     ui.toast(e.message);
   } finally {
     loading.value = false;
+  }
+}
+
+async function loadRecs() {
+  recLoading.value = true;
+  try {
+    const all = await api.get('/groups/recs/list');
+    recs.value = all.slice(0, 4);
+  } catch (e) {
+    ui.toast(e.message);
+  } finally {
+    recLoading.value = false;
   }
 }
 
@@ -96,27 +137,50 @@ function toggleTag(t) {
   load();
 }
 
-async function apply(item) {
+function goDetail(inv) {
+  router.push('/invite/' + inv.id);
+}
+
+async function action(inv) {
+  if (inv.ownerId === auth.user?.id) {
+    router.push('/invite/' + inv.id);
+    return;
+  }
+  if (inv.relation === 'joined') {
+    if (inv.privateChatId) router.push('/pchat/' + inv.privateChatId);
+    else if (inv.groupId) router.push('/chat/' + inv.groupId);
+    return;
+  }
+  if (inv.oneToOne) {
+    if (!confirm('接受这条一对一邀约？接受后会直接和对方建立私聊。')) return;
+    try {
+      const r = await api.post('/invites/' + inv.id + '/accept');
+      ui.toast('已接受邀约，开始和对方沟通吧');
+      router.push('/pchat/' + r.chatId);
+    } catch (e) {
+      ui.toast(e.message);
+    }
+  } else {
+    try {
+      await api.post('/invites/' + inv.id + '/apply');
+      ui.toast('申请已发出，等待发起人确认');
+      load();
+    } catch (e) {
+      ui.toast(e.message);
+    }
+  }
+}
+
+async function requestJoin(g) {
   try {
-    await api.post('/invites/' + item.id + '/apply');
-    ui.toast('申请已发出，等待发起人确认');
-    load();
+    await api.post('/groups/' + g.id + '/join-request');
+    ui.toast('申请已提交，等待群成员审批');
+    loadRecs();
   } catch (e) {
     ui.toast(e.message);
   }
 }
 
-async function accept(item) {
-  if (!confirm('接受这条一对一邀约？接受后会直接和对方建立私聊。')) return;
-  try {
-    const r = await api.post('/invites/' + item.id + '/accept');
-    ui.toast('已接受邀约，开始和对方沟通吧');
-    router.push('/pchat/' + r.chatId);
-  } catch (e) {
-    ui.toast(e.message);
-  }
-}
-
-onMounted(load);
+onMounted(() => { load(); loadRecs(); });
 watch(sort, load);
 </script>

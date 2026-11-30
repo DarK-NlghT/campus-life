@@ -73,7 +73,8 @@ router.post('/', auth, async (req, res) => {
   if (!ids.includes(Number(revieweeId))) return res.status(400).json({ message: '被评价人不在本次活动中' });
   if (Number(revieweeId) === req.user.id) return res.status(400).json({ message: '不能评价自己' });
   const p = Number(punctual), f = Number(feeling), c = Number(promise);
-  if (![p, f, c].every(v => v >= 1 && v <= 5)) return res.status(400).json({ message: '三项评分均为必填' });
+  if (![p, f, c].every(v => v >= 0 && v <= 5)) return res.status(400).json({ message: '三项评分均为 0-5 星' });
+  if (p === 0 && f === 0 && c === 0) return res.status(400).json({ message: '至少一项评分大于 0' });
   const exist = await one('SELECT id FROM reviews WHERE invite_id=? AND reviewer_id=? AND reviewee_id=?',
     [ii, req.user.id, Number(revieweeId)]);
   if (exist) return res.status(400).json({ message: '你已经评价过这位同学' });

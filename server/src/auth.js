@@ -21,7 +21,8 @@ export function publicUser(u) {
     college: u.college,
     role: u.role,
     status: u.status,
-    bio: u.bio || ''
+    bio: u.bio || '',
+    avatar: u.avatar || null
   };
 }
 
@@ -39,6 +40,14 @@ export async function auth(req, res, next) {
   } catch {
     res.status(401).json({ message: '登录状态已失效，请重新登录' });
   }
+}
+
+// 检查是否被临时禁言（只能用于消息相关接口）
+export function checkSilence(req, res, next) {
+  if (req.user && req.user.status === '临时禁用') {
+    return res.status(403).json({ message: '你的账号已被禁言，暂时无法发送消息，请联系管理员申诉' });
+  }
+  next();
 }
 
 export function adminOnly(req, res, next) {

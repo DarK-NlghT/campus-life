@@ -43,11 +43,11 @@ const SELECT_PRODUCT = `SELECT p.*, u.name AS seller_name, u.account AS seller_a
 
 router.get('/', auth, async (req, res) => {
   const { category, kw, sort, onlyOnSale } = req.query;
-  const conds = ['p.seller_id<>?'];
+  const conds = ['p.seller_id<>?', "p.status='在售'"];
   const params = [req.user.id];
   if (category && category !== '全部') { conds.push('p.category=?'); params.push(category); }
   if (kw) { conds.push('(p.title LIKE ? OR p.description LIKE ?)'); params.push(`%${kw}%`, `%${kw}%`); }
-  if (onlyOnSale === '1') conds.push("p.status='在售'");
+  // onlyOnSale 参数已隐含（默认只看在售），保留参数兼容
   const order = sort === 'price' ? 'p.price ASC' : 'p.id DESC';
   const list = await query(`${SELECT_PRODUCT} WHERE ${conds.join(' AND ')} ORDER BY ${order}`, params);
   res.json(await attachExtras(list, req.user.id, true));

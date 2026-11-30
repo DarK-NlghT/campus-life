@@ -25,8 +25,18 @@
           <div class="notice" style="margin-top:16px">{{ cur.note || '暂无备注' }}</div>
           <div class="row" style="margin-top:18px;justify-content:flex-end;gap:8px;flex-wrap:wrap">
             <button class="btn btn-outline btn-sm" @click="$router.push('/invite/' + cur.id)">查看详情</button>
-            <button v-if="cur.groupId && cur.appliedStatus === '已通过'" class="btn btn-ghost btn-sm" @click="$router.push('/chat/' + cur.groupId)">进入群聊</button>
-            <button v-if="tab === 'mine' && cur.status !== '已取消'" class="btn btn-danger btn-sm" @click="cancel(cur)">取消邀约</button>
+            <button v-if="cur.privateChatId" class="btn btn-ghost btn-sm" @click="$router.push('/pchat/' + cur.privateChatId)">一对一私聊</button>
+            <button v-if="cur.groupId && (cur.appliedStatus === '已通过' || cur.status === '已匹配' || cur.status === '已完成')" class="btn btn-ghost btn-sm" @click="$router.push('/chat/' + cur.groupId)">进入群聊</button>
+            <!-- 发起人完成邀约按钮 -->
+            <template v-if="tab === 'mine' && cur.status === '已匹配'">
+              <button class="btn btn-primary btn-sm" @click="completeInvite(cur)">✓ 标记完成</button>
+            </template>
+            <template v-if="tab === 'mine' && cur.status === '招募中'">
+              <button class="btn btn-danger btn-sm" @click="cancel(cur)">取消邀约</button>
+            </template>
+            <template v-else-if="tab === 'mine' && cur.status !== '已取消' && cur.status !== '已完成'">
+              <button class="btn btn-danger btn-sm" @click="cancel(cur)">取消邀约</button>
+            </template>
           </div>
         </div>
         <Pager v-model="idx" :total="list.length" label="条邀约" />
@@ -35,7 +45,10 @@
 
     <div class="row between" style="margin-top:18px">
       <button class="btn btn-primary" @click="$router.push('/publish')">发布新邀约</button>
-      <button class="btn btn-outline" @click="$router.push('/plaza')">去搭子广场</button>
+      <div class="row" style="gap:8px">
+        <button class="btn btn-outline" @click="$router.push('/calendar')">邀约日历</button>
+        <button class="btn btn-outline" @click="$router.push('/plaza')">去搭子广场</button>
+      </div>
     </div>
   </main>
 </template>
@@ -75,6 +88,13 @@ function cancel(item) {
   if (!confirm('取消这条邀约？取消后活动群聊会归档。')) return;
   api.post('/invites/' + item.id + '/cancel')
     .then(() => { ui.toast('邀约已取消'); load(); })
+    .catch(e => ui.toast(e.message));
+}
+
+function completeInvite(item) {
+  if (!confirm('确认标记本次邀约为完成？完成后会通知参与的同学可以互评。')) return;
+  api.post('/invites/' + item.id + '/complete')
+    .then(() => { ui.toast('已标记完成，感谢大家！'); load(); })
     .catch(e => ui.toast(e.message));
 }
 
