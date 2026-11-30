@@ -286,9 +286,12 @@ let pool;
 
 export async function initDb() {
   const conn = await mysql.createConnection(baseOptions());
-  await conn.query(
-    `CREATE DATABASE IF NOT EXISTS \`${DB.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci`
-  );
+  const [exists] = await conn.query('SHOW DATABASES LIKE ?', [DB.database]);
+  if (!exists.length) {
+    await conn.query(
+      `CREATE DATABASE IF NOT EXISTS \`${DB.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci`
+    );
+  }
   await conn.end();
 
   pool = mysql.createPool({
