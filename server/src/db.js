@@ -326,6 +326,10 @@ async function migrate() {
   try {
     await pool.query("ALTER TABLE invites MODIFY COLUMN status ENUM('招募中','待确认','已匹配','已取消','已完成') NOT NULL DEFAULT '招募中'");
   } catch {}
+  // 评价允许不关联具体邀约（历史搭子匿名评价）
+  try {
+    await pool.query('ALTER TABLE reviews MODIFY COLUMN invite_id INT NULL');
+  } catch {}
 }
 
 export function db() {

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
-import { auth, checkSilence } from '../auth.js';
-import { emitTrade, notify, findSensitive } from '../realtime.js';
+import { auth, checkSilence, blockSuspended } from '../auth.js';
+import { emitTrade, emitUser, notify, findSensitive } from '../realtime.js';
 
 const router = Router();
 
@@ -46,7 +46,7 @@ router.get('/list', auth, async (req, res) => {
   })));
 });
 
-router.post('/start', auth, async (req, res) => {
+router.post('/start', auth, blockSuspended, async (req, res) => {
   const pid = Number((req.body || {}).productId);
   const p = await one('SELECT * FROM products WHERE id=?', [pid]);
   if (!p) return res.status(404).json({ message: '商品不存在' });
@@ -99,6 +99,10 @@ router.post('/:id/messages', auth, checkSilence, async (req, res) => {
     content, created_at: new Date().toISOString()
   };
   emitTrade(c.id, 'trade:new', payload);
+  const peerId = c.buyer_id === req.user.id ? c.seller_id : c.buyer_id;
+  emitUser(peerId, 'message:new', {
+    kind: 'trade', conversationId: c.id, title: c.title, fromName: req.user.name, content
+  });
   res.json(payload);
 });
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
-import { auth, checkSilence } from '../auth.js';
+import { auth, blockSuspended } from '../auth.js';
 import { notify, emitGroup, findSensitive } from '../realtime.js';
 
 const router = Router();
@@ -187,7 +187,7 @@ router.get('/:id', auth, async (req, res) => {
   res.json(data);
 });
 
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, blockSuspended, async (req, res) => {
   const { title, type, date, time, place, needCount, note, tags, groupType } = req.body || {};
   const t = String(title || '').trim();
   const p = String(place || '').trim();
@@ -227,7 +227,7 @@ router.post('/', auth, async (req, res) => {
   res.json({ id: inviteId, groupId: g.insertId });
 });
 
-router.post('/:id/accept', auth, async (req, res) => {
+router.post('/:id/accept', auth, blockSuspended, async (req, res) => {
   const id = Number(req.params.id);
   const inv = await one('SELECT * FROM invites WHERE id=?', [id]);
   if (!inv) return res.status(404).json({ message: '邀约不存在' });
@@ -250,7 +250,7 @@ router.post('/:id/accept', auth, async (req, res) => {
   res.json({ chatId: created.insertId });
 });
 
-router.post('/:id/apply', auth, async (req, res) => {
+router.post('/:id/apply', auth, blockSuspended, async (req, res) => {
   const id = Number(req.params.id);
   const inv = await one('SELECT * FROM invites WHERE id=?', [id]);
   if (!inv) return res.status(404).json({ message: '邀约不存在' });
@@ -273,7 +273,7 @@ router.post('/:id/apply', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/applications/:id/decision', auth, async (req, res) => {
+router.post('/applications/:id/decision', auth, blockSuspended, async (req, res) => {
   const aid = Number(req.params.id);
   const action = req.body && req.body.action === 'reject' ? 'reject' : 'approve';
   const app = await one(
@@ -323,7 +323,7 @@ router.post('/applications/:id/decision', auth, async (req, res) => {
 });
 
 // 发起人完成邀约
-router.post('/:id/complete', auth, async (req, res) => {
+router.post('/:id/complete', auth, blockSuspended, async (req, res) => {
   const id = Number(req.params.id);
   const inv = await one('SELECT * FROM invites WHERE id=?', [id]);
   if (!inv) return res.status(404).json({ message: '邀约不存在' });
@@ -387,7 +387,4 @@ router.post('/:id/cancel', auth, async (req, res) => {
 });
 
 // 消息相关接口加禁言检查
-router.post('/:id/accept', checkSilence, (req, res, next) => next());
-router.post('/:id/apply', checkSilence, (req, res, next) => next());
-
 export default router;

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
-import { auth } from '../auth.js';
+import { auth, blockSuspended } from '../auth.js';
 import { notify, emitGroup, findSensitive } from '../realtime.js';
 
 const router = Router();
@@ -168,7 +168,7 @@ router.post('/:id/open', auth, async (req, res) => {
   res.json({ ok: true, isOpen: open });
 });
 
-router.post('/:id/join-request', auth, async (req, res) => {
+router.post('/:id/join-request', auth, blockSuspended, async (req, res) => {
   const id = Number(req.params.id);
   const g = await one(
     `SELECT g.*, (SELECT COUNT(*) FROM group_members m WHERE m.group_id=g.id) AS member_count

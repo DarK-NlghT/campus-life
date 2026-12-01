@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
 import { auth, checkSilence } from '../auth.js';
-import { emitPrivate, findSensitive } from '../realtime.js';
+import { emitPrivate, emitUser, findSensitive } from '../realtime.js';
 
 const router = Router();
 
@@ -88,6 +88,10 @@ router.post('/:id/messages', auth, checkSilence, async (req, res) => {
     content, created_at: new Date().toISOString()
   };
   emitPrivate(c.id, 'private:new', payload);
+  const peerId = c.owner_id === req.user.id ? c.partner_id : c.owner_id;
+  emitUser(peerId, 'message:new', {
+    kind: 'private', chatId: c.id, fromName: req.user.name, content
+  });
   res.json(payload);
 });
 

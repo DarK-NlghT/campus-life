@@ -50,6 +50,13 @@ router.put('/users/:id/status', async (req, res) => {
   if (!u) return res.status(404).json({ message: '用户不存在' });
   if (u.role === 'admin') return res.status(400).json({ message: '不能封禁管理员账号' });
   await query('UPDATE users SET status=? WHERE id=?', [status, id]);
+  // 被限制的账号：正在发布/进行的邀约作废，在售商品下架
+  if (status === '临时禁用' || status === '永久封号') {
+    await query(
+      "UPDATE invites SET status='已取消' WHERE user_id=? AND status IN ('招募中','待确认','已匹配')", [id]
+    );
+    await query("UPDATE products SET status='已下架' WHERE seller_id=? AND status='在售'", [id]);
+  }
   res.json({ ok: true });
 });
 

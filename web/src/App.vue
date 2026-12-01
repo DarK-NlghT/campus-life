@@ -7,7 +7,7 @@
         <nav class="nav">
           <router-link v-for="n in navs" :key="n.to" :to="n.to" :class="{ active: isActive(n) }">
             {{ n.label }}
-            <span v-if="n.to === '/messages' && unread > 0" class="badge">{{ unread > 99 ? '99+' : unread }}</span>
+            <span v-if="n.to === '/messages' && badgeCount > 0" class="badge">{{ badgeCount > 99 ? '99+' : badgeCount }}</span>
           </router-link>
         </nav>
         <div class="me-chip">
@@ -27,15 +27,18 @@ import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from './stores/auth';
 import { useUi } from './stores/ui';
+import { useChat } from './stores/chat';
 import { connectSocket, disconnectSocket, getSocket } from './socket';
 
 const auth = useAuth();
 const ui = useUi();
+const chat = useChat();
 const route = useRoute();
 const router = useRouter();
 
 const isLogin = computed(() => route.meta.plain);
 const unread = computed(() => auth.stats.unread || 0);
+const badgeCount = computed(() => unread.value + chat.total);
 
 const navs = computed(() => {
   const list = [
@@ -66,6 +69,21 @@ function bindSocket() {
   s.on('notification:new', async n => {
     ui.toast(n.title);
     try { await auth.fetchMe(); } catch { /* ignore */ }
+  });
+  // 私聊 / 群聊 / 二手沟通 新消息提醒
+  s.off('message:new');
+  s.on('message:new', data => {
+    if (!data) return;
+    const onThisChat =
+      (data.kind === 'private' && route.path === '/pchat/' + data.chatId) ||
+      (data.kind === 'group' && route.path === '/chat/' + data.groupId) ||
+      (data.kind === 'trade' && route.path === '/trade/' + data.conversationId);
+    if (onThisChat) return;
+    chat.increase(data.kind);
+    const short = String(data.content || '').slice(0, 24);
+    if (data.kind === 'group') ui.toast(`群聊「${data.groupName}」${data.fromName}：${short}`);
+    else if (data.kind === 'trade') ui.toast(`${data.fromName} 在二手沟通中发来消息：${short}`);
+    else ui.toast(`${data.fromName} 私聊你：${short}`);
   });
 }
 

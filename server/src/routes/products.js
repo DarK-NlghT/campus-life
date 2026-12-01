@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
-import { auth } from '../auth.js';
+import { auth, blockSuspended } from '../auth.js';
 import { notify, findSensitive } from '../realtime.js';
 
 const router = Router();
@@ -101,7 +101,7 @@ router.get('/:id', auth, async (req, res) => {
   });
 });
 
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, blockSuspended, async (req, res) => {
   const { title, category, price, cond, description, pickup, images } = req.body || {};
   const t = String(title || '').trim();
   const pr = Number(price);
@@ -122,7 +122,7 @@ router.post('/', auth, async (req, res) => {
   res.json({ id: r.insertId });
 });
 
-router.put('/:id', auth, async (req, res) => {
+router.put('/:id', auth, blockSuspended, async (req, res) => {
   const id = Number(req.params.id);
   const p = await one('SELECT * FROM products WHERE id=?', [id]);
   if (!p) return res.status(404).json({ message: '商品不存在' });
@@ -171,7 +171,7 @@ router.post('/:id/favorite', auth, async (req, res) => {
   res.json({ favored: true });
 });
 
-router.post('/:id/buy', auth, async (req, res) => {
+router.post('/:id/buy', auth, blockSuspended, async (req, res) => {
   const p = await one('SELECT * FROM products WHERE id=?', [Number(req.params.id)]);
   if (!p) return res.status(404).json({ message: '商品不存在' });
   if (p.seller_id === req.user.id) return res.status(400).json({ message: '不能购买自己的商品' });
@@ -211,7 +211,7 @@ router.get('/:id/questions', auth, async (req, res) => {
   });
 });
 
-router.post('/:id/questions', auth, async (req, res) => {
+router.post('/:id/questions', auth, blockSuspended, async (req, res) => {
   const id = Number(req.params.id);
   const p = await one('SELECT * FROM products WHERE id=?', [id]);
   if (!p) return res.status(404).json({ message: '商品不存在' });
@@ -245,7 +245,7 @@ router.delete('/questions/:id', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/questions/:id/reply', auth, async (req, res) => {
+router.post('/questions/:id/reply', auth, blockSuspended, async (req, res) => {
   const q = await one(
     `SELECT q.*, p.seller_id, p.title FROM product_questions q JOIN products p ON p.id=q.product_id WHERE q.id=?`,
     [Number(req.params.id)]

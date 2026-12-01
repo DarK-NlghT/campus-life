@@ -5,9 +5,13 @@
       <div class="ps">群聊、买卖沟通与系统提醒分开查看</div>
     </div>
     <div class="seg">
-      <button :class="{ on: tab === 'group' }" @click="tab = 'group'">搭子匹配</button>
-      <button :class="{ on: tab === 'trade' }" @click="tab = 'trade'">二手沟通</button>
-      <button :class="{ on: tab === 'remind' }" @click="tab = 'remind'">消息提醒</button>
+      <button :class="{ on: tab === 'group' }" @click="switchTab('group')">
+        搭子匹配 <span v-if="chat.buddyTotal" class="badge">{{ chat.buddyTotal }}</span>
+      </button>
+      <button :class="{ on: tab === 'trade' }" @click="switchTab('trade')">
+        二手沟通 <span v-if="chat.trade" class="badge">{{ chat.trade }}</span>
+      </button>
+      <button :class="{ on: tab === 'remind' }" @click="switchTab('remind')">消息提醒</button>
     </div>
 
     <div style="margin-top:16px">
@@ -92,9 +96,11 @@ import { useRouter } from 'vue-router';
 import api from '../api';
 import { useAuth } from '../stores/auth';
 import { useUi } from '../stores/ui';
+import { useChat } from '../stores/chat';
 
 const auth = useAuth();
 const ui = useUi();
+const chat = useChat();
 const router = useRouter();
 const tab = ref('group');
 const groups = ref([]);
@@ -134,6 +140,12 @@ async function readAll() {
   } catch (e) {
     ui.toast(e.message);
   }
+}
+
+function switchTab(t) {
+  tab.value = t;
+  if (t === 'group') chat.clearGroup();
+  else if (t === 'trade') chat.clearTrade();
 }
 
 onMounted(load);

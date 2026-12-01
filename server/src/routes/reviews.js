@@ -1,7 +1,6 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
 import { auth } from '../auth.js';
-import { notify } from '../realtime.js';
 
 const router = Router();
 
@@ -35,11 +34,41 @@ router.get('/received', auth, async (req, res) => {
 
 router.get('/sent', auth, async (req, res) => {
   const rows = await query(
-    `SELECT r.*, i.title AS invite_title, u.name AS reviewee_name
-     FROM reviews r JOIN invites i ON i.id=r.invite_id JOIN users u ON u.id=r.reviewee_id
+    `SELECT r.*, COALESCE(i.title,'历史搭子评价') AS invite_title, u.name AS reviewee_name
+     FROM reviews r LEFT JOIN invites i ON i.id=r.invite_id JOIN users u ON u.id=r.reviewee_id
      WHERE r.reviewer_id=? ORDER BY r.id DESC`, [req.user.id]
   );
   res.json(rows);
+});
+
+// 匿名评价某位搭子（我的历史搭子页直接评价，不通知被评价人）
+router.post('/buddy', auth, async (req, res) => {
+  const rid = Number((req.body || {}).revieweeId);
+  const target = await one('SELECT id,name FROM users WHERE id=?', [rid]);
+  if (!target) return res.status(404).json({ message: '被评价的用户不存在' });
+  if (rid === req.user.id) return res.status(400).json({ message: '不能评价自己' });
+  const p = Number((req.body || {}).punctual);
+  const f = Number((req.body || {}).feeling);
+  const c = Number((req.body || {}).promise);
+  if (![p, f, c].every(v => v >= 0 && v <= 5)) return res.status(400).json({ message: '三项评分均为 0-5 星' });
+  if (p === 0 && f === 0 && c === 0) return res.status(400).json({ message: '至少一项评分大于 0' });
+  const note = String((req.body || {}).note || '').slice(0, 300);
+  const exist = await one(
+    'SELECT id FROM reviews WHERE reviewer_id=? AND reviewee_id=? AND invite_id IS NULL',
+    [req.user.id, rid]
+  );
+  if (exist) {
+    await query("UPDATE reviews SET punctual=?,feeling=?,promise=?,note=?,status='已生效' WHERE id=?",
+      [p, f, c, note, exist.id]);
+  } else {
+    await query(
+      `INSERT INTO reviews (invite_id,reviewer_id,reviewee_id,punctual,feeling,promise,note,status)
+       VALUES (NULL,?,?,?,?,?,?,'已生效')`,
+      [req.user.id, rid, p, f, c, note]
+    );
+  }
+  // 匿名：不发送任何通知给被评价人
+  res.json({ ok: true });
 });
 
 router.get('/targets/:inviteId', auth, async (req, res) => {
@@ -80,11 +109,10 @@ router.post('/', auth, async (req, res) => {
   if (exist) return res.status(400).json({ message: '你已经评价过这位同学' });
   await query(
     `INSERT INTO reviews (invite_id,reviewer_id,reviewee_id,punctual,feeling,promise,note,status)
-     VALUES (?,?,?,?,?,?,?,'未生效')`,
+     VALUES (?,?,?,?,?,?,?,'已生效')`,
     [ii, req.user.id, Number(revieweeId), p, f, c, String(note || '').slice(0, 300)]
   );
-  await notify(Number(revieweeId), '评价', `${req.user.name} 给了你新评价`,
-    '对方已提交匿名评价，可在评价中心查看综合评分。', '#/reviews');
+  // 匿名：不通知被评价人，直接生效计入平均分
   res.json({ ok: true });
 });
 

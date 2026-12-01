@@ -58,9 +58,19 @@ router.post('/reset-password', async (req, res) => {
 router.get('/me', auth, async (req, res) => {
   const u = req.user;
   const tags = (await query('SELECT tag FROM user_tags WHERE user_id=?', [u.id])).map(r => r.tag);
-  const mineInv = await one("SELECT COUNT(*) n FROM invites WHERE user_id=? AND status NOT IN ('已取消','已完成')", [u.id]);
+  const mineInv = await one("SELECT COUNT(*) n FROM invites WHERE user_id=? AND status<>'已取消'", [u.id]);
+  // 我参与的邀约：申请通过/待确认 + 一对一私聊 + 已加入群聊（排除自己发起的）
   const joinedInv = await one(
-    "SELECT COUNT(*) n FROM invite_applications WHERE user_id=? AND status<>'已拒绝'", [u.id]
+    `SELECT COUNT(*) n FROM invites i
+     WHERE i.user_id<>? AND i.status<>'已取消' AND (
+       EXISTS (SELECT 1 FROM invite_applications a
+               WHERE a.invite_id=i.id AND a.user_id=? AND a.status IN ('待确认','已通过'))
+       OR EXISTS (SELECT 1 FROM private_chats c
+                  WHERE c.invite_id=i.id AND c.partner_id=?)
+       OR EXISTS (SELECT 1 FROM group_members m JOIN buddy_groups g ON g.id=m.group_id
+                  WHERE g.invite_id=i.id AND m.user_id=? AND m.role<>'owner')
+     )`,
+    [u.id, u.id, u.id, u.id]
   );
   const buddy = await one(
     `SELECT COUNT(DISTINCT m2.user_id) n FROM group_members m1

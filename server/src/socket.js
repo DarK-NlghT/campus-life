@@ -1,6 +1,6 @@
 import { verify } from './auth.js';
 import { query, one } from './db.js';
-import { setIO, emitGroup, emitTrade, emitPrivate, findSensitive } from './realtime.js';
+import { setIO, emitGroup, emitTrade, emitPrivate, emitUser, findSensitive } from './realtime.js';
 
 export function initSocket(io) {
   setIO(io);
@@ -58,6 +58,19 @@ export function initSocket(io) {
           content: text, recalled: false, created_at: new Date().toISOString()
         };
         emitGroup(gid, 'group:new', payload);
+        // 给群内其他成员推送消息提醒
+        try {
+          const gRow = await one('SELECT name FROM buddy_groups WHERE id=?', [gid]);
+          const others = await query(
+            'SELECT user_id FROM group_members WHERE group_id=? AND user_id<>?', [gid, user.id]
+          );
+          for (const m of others) {
+            emitUser(m.user_id, 'message:new', {
+              kind: 'group', groupId: gid, groupName: gRow ? gRow.name : '搭子群聊',
+              fromName: user.name, content: text
+            });
+          }
+        } catch { /* ignore */ }
         if (typeof ack === 'function') ack({ ok: true, message: payload });
       } catch (e) {
         if (typeof ack === 'function') ack({ error: '发送失败' });
@@ -109,6 +122,10 @@ export function initSocket(io) {
         content: text, created_at: new Date().toISOString()
       };
       emitTrade(c.id, 'trade:new', payload);
+      const peerId = c.buyer_id === user.id ? c.seller_id : c.buyer_id;
+      emitUser(peerId, 'message:new', {
+        kind: 'trade', conversationId: c.id, fromName: user.name, content: text
+      });
       if (typeof ack === 'function') ack({ ok: true, message: payload });
     });
 
@@ -146,6 +163,10 @@ export function initSocket(io) {
         content: text, created_at: new Date().toISOString()
       };
       emitPrivate(c.id, 'private:new', payload);
+      const peerId = c.owner_id === user.id ? c.partner_id : c.owner_id;
+      emitUser(peerId, 'message:new', {
+        kind: 'private', chatId: c.id, fromName: user.name, content: text
+      });
       if (typeof ack === 'function') ack({ ok: true, message: payload });
     });
 

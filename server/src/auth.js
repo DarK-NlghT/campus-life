@@ -50,6 +50,14 @@ export function checkSilence(req, res, next) {
   next();
 }
 
+// 被临时禁用或永久封号的账号不能参与邀约与买卖
+export function blockSuspended(req, res, next) {
+  if (req.user && (req.user.status === '临时禁用' || req.user.status === '永久封号')) {
+    return res.status(403).json({ message: '你的账号已被限制，暂时无法参与邀约或交易，请联系管理员申诉' });
+  }
+  next();
+}
+
 export function adminOnly(req, res, next) {
   if (!req.user || req.user.role !== 'admin') {
     return res.status(403).json({ message: '仅管理员可访问' });

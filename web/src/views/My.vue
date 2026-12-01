@@ -21,16 +21,16 @@
       <!-- 可点击的统计卡片 -->
       <div class="stats" style="grid-template-columns:repeat(4,1fr)">
         <div class="stat clickable" @click="$router.push('/my/invites')">
-          <div class="n">{{ stats.myInvites }}</div><div class="l">我发起的邀约</div>
+          <div class="n">{{ ready ? stats.myInvites : '—' }}</div><div class="l">我发起的邀约</div>
         </div>
         <div class="stat clickable" @click="$router.push('/my/invites')">
-          <div class="n">{{ stats.joinedInvites }}</div><div class="l">我参与的邀约</div>
+          <div class="n">{{ ready ? stats.joinedInvites : '—' }}</div><div class="l">我参与的邀约</div>
         </div>
         <div class="stat clickable" @click="$router.push('/reviews')">
-          <div class="n">{{ stats.score ?? '—' }}</div><div class="l">综合评分</div>
+          <div class="n">{{ ready ? (stats.score ?? '—') : '—' }}</div><div class="l">综合评分</div>
         </div>
         <div class="stat clickable" @click="$router.push('/my/trade')">
-          <div class="n">{{ stats.onSale }}</div><div class="l">在售商品</div>
+          <div class="n">{{ ready ? stats.onSale : '—' }}</div><div class="l">在售商品</div>
         </div>
       </div>
 
@@ -77,11 +77,33 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useAuth } from '../stores/auth';
 
 const auth = useAuth();
 const stats = computed(() => auth.stats || {});
+const ready = computed(() => auth.loaded && auth.stats && Object.keys(auth.stats).length > 0);
+let timer = null;
 
-onMounted(() => auth.fetchMe().catch(() => {}));
+function refresh() {
+  auth.fetchMe().catch(() => {});
+}
+
+function onVisible() {
+  if (document.visibilityState === 'visible') refresh();
+}
+
+onMounted(() => {
+  refresh();
+  // 定时刷新，保证四个数字随实际操作实时变化
+  timer = setInterval(refresh, 5000);
+  window.addEventListener('focus', refresh);
+  document.addEventListener('visibilitychange', onVisible);
+});
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer);
+  window.removeEventListener('focus', refresh);
+  document.removeEventListener('visibilitychange', onVisible);
+});
 </script>
