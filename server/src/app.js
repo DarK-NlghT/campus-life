@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url';
 import { Server } from 'socket.io';
 import 'dotenv/config';
 import { initDb, query } from './db.js';
-import { setIO } from './realtime.js';
+import { setIO, broadcast } from './realtime.js';
 import { initSocket } from './socket.js';
 import authRoutes from './routes/auth.js';
 import inviteRoutes from './routes/invites.js';
@@ -68,9 +68,16 @@ const PORT = Number(process.env.PORT || 3000);
 // 临时禁用到期自动解封
 async function unbanExpired() {
   try {
-    await query(
-      "UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE status='临时禁用' AND ban_until IS NOT NULL AND ban_until <= NOW()"
+    const rows = await query(
+      "SELECT id,name,avatar FROM users WHERE status='临时禁用' AND ban_until IS NOT NULL AND ban_until <= NOW()"
     );
+    if (!rows.length) return;
+    const ids = rows.map(r => r.id);
+    const marks = ids.map(() => '?').join(',');
+    await query(`UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE id IN (${marks})`, ids);
+    for (const r of rows) {
+      broadcast('user:update', { id: r.id, name: r.name, avatar: r.avatar || null, status: '正常', banUntil: null });
+    }
   } catch (e) { /* 忽略轮询错误 */ }
 }
 

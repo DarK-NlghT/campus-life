@@ -72,15 +72,17 @@ function bindSocket() {
     ui.toast(n.title);
     try { await auth.fetchMe(); } catch { /* ignore */ }
   });
-  // 任意用户资料（头像/昵称）变更 → 写入全局缓存，所有头像组件实时刷新
+  // 任意用户资料（头像/昵称/状态）变更 → 写入全局缓存，所有头像组件实时刷新
   s.off('user:update');
   s.on('user:update', data => {
     if (!data || data.id == null) return;
     userCache.set(data.id, { name: data.name, avatar: data.avatar });
-    // 自己改了资料：同步本地 auth.user（顶栏 / 我的页立即更新）
+    // 自己的资料/状态变更：同步本地 auth.user（顶栏 / 我的页立即更新，如申诉通过解封）
     if (auth.user && Number(data.id) === Number(auth.user.id)) {
       if (data.name != null) auth.user.name = data.name;
       if (data.avatar !== undefined) auth.user.avatar = data.avatar;
+      if (data.status != null) auth.user.status = data.status;
+      if (data.banUntil !== undefined) auth.user.banUntil = data.banUntil;
     }
   });
   // 私聊 / 群聊 / 二手沟通 新消息提醒

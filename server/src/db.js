@@ -365,8 +365,21 @@ async function migrate() {
   } catch {}
 
   // 证据/商品图片存 base64，旧库列可能是 VARCHAR(255) 导致截断图裂
-  try { await pool.query('ALTER TABLE report_images MODIFY COLUMN path MEDIUMTEXT NOT NULL'); } catch {}
-  try { await pool.query('ALTER TABLE product_images MODIFY COLUMN path MEDIUMTEXT NOT NULL'); } catch {}
+  for (const t of ['report_images', 'product_images']) {
+    try {
+      const cur = await query("SHOW COLUMNS FROM " + t + " LIKE 'path'");
+      const curType = String(cur[0]?.Type || '');
+      console.warn(`[migrate] ${t}.path 当前列类型: ${curType}`);
+      if (!/^(mediumtext|longtext|text)/i.test(curType)) {
+        await pool.query('ALTER TABLE ' + t + ' MODIFY COLUMN path MEDIUMTEXT NOT NULL');
+        console.warn(`[migrate] 已将 ${t}.path 扩充为 MEDIUMTEXT（修复图片截断）`);
+      } else {
+        console.warn(`[migrate] ${t}.path 已是大文本类型，无需修改`);
+      }
+    } catch (e) {
+      console.warn(`[migrate] 扩充 ${t}.path 失败（图片可能仍显示异常）:`, e.message);
+    }
+  }
 
   // 临时禁用的到期时间与原因
   if (!colNames.has('ban_until')) {

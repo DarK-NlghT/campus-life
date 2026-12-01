@@ -208,9 +208,15 @@
         <div class="kv"><span class="k">提交时间</span><span class="v">{{ reportDetail.created_at }}</span></div>
         <div style="margin-top:14px"><div class="tiny" style="margin-bottom:6px">举报阐述</div><div class="notice" style="background:#F7FAFD;color:var(--ink)">{{ reportDetail.description }}</div></div>
         <div style="margin-top:12px">
-          <div class="tiny" style="margin-bottom:6px">证据图片（{{ reportDetail.images.length }}）</div>
+          <div class="tiny" style="margin-bottom:6px">证据图片（{{ reportDetail.images.length }}）· 点击可放大</div>
           <div class="img-grid">
-            <div class="img-item" v-for="img in reportDetail.images" :key="img"><img :src="img" alt="证据"></div>
+            <div class="img-item evidence-img" v-for="(img, i) in reportDetail.images" :key="i" @click="openPreview(i)">
+              <template v-if="!brokenImgs.has(i)">
+                <img :src="img" alt="证据" @error="onImgError(i)">
+                <span class="zoom-hint">🔍</span>
+              </template>
+              <div v-else class="broken-hint">图片已损坏</div>
+            </div>
           </div>
         </div>
         <div class="field" style="margin-top:14px" v-if="reportDetail.status === '待处理'">
@@ -273,11 +279,18 @@
         </div>
       </div>
     </div>
+    <div v-if="previewImages.length" class="preview-mask" @click.self="closePreview">
+      <div class="preview-close" @click.stop="closePreview">×</div>
+      <div class="preview-nav preview-prev" v-if="previewImages.length > 1" @click.stop="prevImg">‹</div>
+      <img class="preview-img" :src="previewImages[previewIndex]" alt="预览" @click.stop>
+      <div class="preview-nav preview-next" v-if="previewImages.length > 1" @click.stop="nextImg">›</div>
+      <div class="preview-counter" v-if="previewImages.length > 1">{{ previewIndex + 1 }} / {{ previewImages.length }}</div>
+    </div>
   </main>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
 import { statusCls } from '../utils';
@@ -322,6 +335,9 @@ const banCustom = ref(false);
 const banCustomDays = ref(7);
 const banReason = ref('');
 const banSaving = ref(false);
+const previewImages = ref([]);
+const previewIndex = ref(0);
+const brokenImgs = ref(new Set());
 
 function fmtTime(t) {
   return String(t || '').replace('T', ' ').slice(0, 16);
@@ -419,6 +435,31 @@ async function setInviteStatus(i, status) {
 function openReport(r) {
   reportDetail.value = r;
   reportOpinion.value = r.opinion || '';
+  brokenImgs.value = new Set();
+}
+
+function openPreview(i) {
+  const imgs = reportDetail.value?.images || [];
+  if (!imgs.length) return;
+  if (brokenImgs.value.has(i)) { ui.toast('该图片已损坏，无法预览'); return; }
+  previewImages.value = imgs;
+  previewIndex.value = i;
+}
+function closePreview() { previewImages.value = []; previewIndex.value = 0; }
+function prevImg() {
+  const n = previewImages.value.length;
+  previewIndex.value = (previewIndex.value - 1 + n) % n;
+}
+function nextImg() {
+  const n = previewImages.value.length;
+  previewIndex.value = (previewIndex.value + 1) % n;
+}
+function onImgError(i) { brokenImgs.value.add(i); }
+function onPreviewKey(e) {
+  if (!previewImages.value.length) return;
+  if (e.key === 'Escape') closePreview();
+  else if (e.key === 'ArrowLeft') prevImg();
+  else if (e.key === 'ArrowRight') nextImg();
 }
 
 async function resolveReport(status) {
@@ -443,8 +484,9 @@ async function resolveAppeal(status) {
   try {
     await api.put('/admin/appeals/' + appealDetail.value.id, { status, opinion: appealOpinion.value });
     appealDetail.value = null;
-    ui.toast('申诉已处理');
+    ui.toast(status === '已同意' ? '申诉已通过，账号已解封' : '申诉已驳回');
     loadAppeals();
+    loadUsers();
   } catch (e) {
     ui.toast(e.message);
   }
@@ -541,5 +583,9 @@ watch(() => route.params.tab, t => {
   loadTab();
 });
 
-onMounted(loadTab);
+onMounted(() => {
+  loadTab();
+  window.addEventListener('keydown', onPreviewKey);
+});
+onUnmounted(() => window.removeEventListener('keydown', onPreviewKey));
 </script>

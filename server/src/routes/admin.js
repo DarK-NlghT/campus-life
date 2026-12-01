@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query, one } from '../db.js';
 import { auth, adminOnly } from '../auth.js';
+import { broadcast, notify } from '../realtime.js';
 
 const router = Router();
 router.use(auth, adminOnly);
@@ -131,7 +132,22 @@ router.put('/appeals/:id', async (req, res) => {
   const opinion = String((req.body || {}).opinion || '').trim();
   if (!['已同意', '已驳回'].includes(status)) return res.status(400).json({ message: '处理结果不合法' });
   if (!opinion) return res.status(400).json({ message: '请填写处理意见' });
-  await query('UPDATE appeals SET status=?,opinion=? WHERE id=?', [status, opinion, Number(req.params.id)]);
+  const id = Number(req.params.id);
+  const a = await one('SELECT * FROM appeals WHERE id=?', [id]);
+  if (!a) return res.status(404).json({ message: '申诉不存在' });
+  await query('UPDATE appeals SET status=?,opinion=? WHERE id=?', [status, opinion, id]);
+  // 申诉通过：解除该账号的封禁状态，并实时同步给在线用户
+  if (status === '已同意') {
+    const u = await one('SELECT * FROM users WHERE id=?', [a.user_id]);
+    if (u && u.status !== '正常') {
+      await query("UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE id=?", [a.user_id]);
+      const updated = await one('SELECT id,name,avatar FROM users WHERE id=?', [a.user_id]);
+      broadcast('user:update', { id: updated.id, name: updated.name, avatar: updated.avatar || null, status: '正常', banUntil: null });
+      await notify(a.user_id, '账号', '申诉已通过', '你的账号已恢复正常状态', '/appeals');
+    }
+  } else {
+    await notify(a.user_id, '账号', '申诉已驳回', opinion || '管理员已驳回你的申诉', '/appeals');
+  }
   res.json({ ok: true });
 });
 
