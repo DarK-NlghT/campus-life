@@ -31,6 +31,7 @@
         <div class="item-tags">
           <span v-for="t in inv.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span>
           <span v-if="inv.oneToOne" class="tag tag-blue">一对一</span>
+          <span v-else class="tag" style="background:#E8F7EE;color:#1E9E5A">多人·{{ inv.count }}人</span>
         </div>
         <div class="row between" style="margin-top:12px">
           <span class="tiny muted">发起人：{{ inv.ownerName }}</span>

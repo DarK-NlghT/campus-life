@@ -13,6 +13,10 @@
           <span class="score" style="font-size:28px">{{ invite.match }}<small>% 匹配</small></span>
         </div>
         <div class="item-title" style="margin-top:14px;font-size:21px">{{ invite.title }}</div>
+        <div style="margin-top:6px">
+          <span v-if="invite.oneToOne" class="tag tag-blue">一对一邀约</span>
+          <span v-else class="tag" style="background:#E8F7EE;color:#1E9E5A">多人邀约 · 需 {{ invite.count }} 人</span>
+        </div>
         <div class="item-sub">发起人：{{ invite.ownerName }} · {{ invite.ownerCollege }}</div>
         <div class="divider"></div>
         <div class="kv"><span class="k">活动类型</span><span class="v">{{ invite.type }}</span></div>

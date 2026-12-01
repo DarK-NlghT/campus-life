@@ -192,7 +192,9 @@ router.post('/', auth, blockSuspended, async (req, res) => {
   const t = String(title || '').trim();
   const p = String(place || '').trim();
   if (!t || !p || !date || !time) return res.status(400).json({ message: '请完整填写标题、日期、时间与集合地点' });
-  const n = Math.max(2, Math.min(20, Number(needCount) || 2));
+  // 人数：优先 needCount，兼容前端历史字段 count（缺省 2 = 一对一）
+  const rawCount = needCount != null ? needCount : (req.body || {}).count;
+  const n = Math.max(2, Math.min(20, Number(rawCount) || 2));
   const noteText = String(note || '').trim().slice(0, 255);
   const hit = await findSensitive(t + ' ' + p + ' ' + noteText);
   if (hit) return res.status(400).json({ message: '内容包含敏感词「' + hit + '」，请修改后再发布' });
