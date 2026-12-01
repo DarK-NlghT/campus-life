@@ -86,6 +86,8 @@ function bindSocket() {
       if (data.avatar !== undefined) auth.user.avatar = data.avatar;
       if (data.status != null) auth.user.status = data.status;
       if (data.banUntil !== undefined) auth.user.banUntil = data.banUntil;
+      if (data.banReason !== undefined) auth.user.banReason = data.banReason;
+      if (data.banEvidence !== undefined) auth.user.banEvidence = data.banEvidence;
     }
   });
   // 私聊 / 群聊 / 二手沟通 新消息提醒

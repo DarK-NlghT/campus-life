@@ -51,17 +51,26 @@ router.put('/users/:id/status', async (req, res) => {
   if (!u) return res.status(404).json({ message: '用户不存在' });
   if (u.role === 'admin') return res.status(400).json({ message: '不能封禁管理员账号' });
   const reason = String((req.body || {}).reason || '').slice(0, 200);
+  // 封禁必须给出理由，让用户明白自己为什么被处理
+  if (status !== '正常' && !reason.trim()) {
+    return res.status(400).json({ message: '请填写封禁理由，让用户了解违规原因' });
+  }
+  let evidenceJson = null;
+  if (status !== '正常') {
+    const ev = Array.isArray((req.body || {}).evidence) ? (req.body.evidence.filter(Boolean).slice(0, 5)) : [];
+    evidenceJson = ev.length ? JSON.stringify(ev) : null;
+  }
   if (status === '临时禁用') {
     const days = Number((req.body || {}).days);
     if (!days || days <= 0 || days > 365) {
       return res.status(400).json({ message: '请选择有效的封禁天数（1-365 天）' });
     }
-    await query('UPDATE users SET status=?, ban_until=DATE_ADD(NOW(), INTERVAL ? DAY), ban_reason=? WHERE id=?',
-      [status, days, reason, id]);
+    await query('UPDATE users SET status=?, ban_until=DATE_ADD(NOW(), INTERVAL ? DAY), ban_reason=?, ban_evidence=? WHERE id=?',
+      [status, days, reason, evidenceJson, id]);
   } else if (status === '永久封号') {
-    await query('UPDATE users SET status=?, ban_until=NULL, ban_reason=? WHERE id=?', [status, reason, id]);
+    await query('UPDATE users SET status=?, ban_until=NULL, ban_reason=?, ban_evidence=? WHERE id=?', [status, reason, evidenceJson, id]);
   } else {
-    await query("UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE id=?", [id]);
+    await query("UPDATE users SET status='正常', ban_until=NULL, ban_reason='', ban_evidence=NULL WHERE id=?", [id]);
   }
   // 被限制的账号：正在发布/进行的邀约作废，在售商品下架
   if (status === '临时禁用' || status === '永久封号') {
@@ -70,6 +79,15 @@ router.put('/users/:id/status', async (req, res) => {
     );
     await query("UPDATE products SET status='已下架' WHERE seller_id=? AND status='在售'", [id]);
   }
+  // 实时推送给在线用户：被封禁/解封立即感知，带上完整的 banReason / banEvidence
+  const latest = await one('SELECT id,name,avatar,ban_until,ban_reason,ban_evidence FROM users WHERE id=?', [id]);
+  let evArr = null;
+  try { evArr = latest.ban_evidence ? JSON.parse(latest.ban_evidence) : null; } catch { evArr = null; }
+  broadcast('user:update', {
+    id: latest.id, name: latest.name, avatar: latest.avatar || null,
+    status: latest.status, banUntil: latest.ban_until || null,
+    banReason: latest.ban_reason || '', banEvidence: evArr
+  });
   res.json({ ok: true });
 });
 
@@ -140,9 +158,9 @@ router.put('/appeals/:id', async (req, res) => {
   if (status === '已同意') {
     const u = await one('SELECT * FROM users WHERE id=?', [a.user_id]);
     if (u && u.status !== '正常') {
-      await query("UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE id=?", [a.user_id]);
+      await query("UPDATE users SET status='正常', ban_until=NULL, ban_reason='', ban_evidence=NULL WHERE id=?", [a.user_id]);
       const updated = await one('SELECT id,name,avatar FROM users WHERE id=?', [a.user_id]);
-      broadcast('user:update', { id: updated.id, name: updated.name, avatar: updated.avatar || null, status: '正常', banUntil: null });
+      broadcast('user:update', { id: updated.id, name: updated.name, avatar: updated.avatar || null, status: '正常', banUntil: null, banReason: '', banEvidence: null });
       await notify(a.user_id, '账号', '申诉已通过', '你的账号已恢复正常状态', '/appeals');
     }
   } else {

@@ -74,9 +74,9 @@ async function unbanExpired() {
     if (!rows.length) return;
     const ids = rows.map(r => r.id);
     const marks = ids.map(() => '?').join(',');
-    await query(`UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE id IN (${marks})`, ids);
+    await query(`UPDATE users SET status='正常', ban_until=NULL, ban_reason='', ban_evidence=NULL WHERE id IN (${marks})`, ids);
     for (const r of rows) {
-      broadcast('user:update', { id: r.id, name: r.name, avatar: r.avatar || null, status: '正常', banUntil: null });
+      broadcast('user:update', { id: r.id, name: r.name, avatar: r.avatar || null, status: '正常', banUntil: null, banReason: '', banEvidence: null });
     }
   } catch (e) { /* 忽略轮询错误 */ }
 }

@@ -386,6 +386,10 @@ async function migrate() {
     try { await pool.query('ALTER TABLE users ADD COLUMN ban_until DATETIME NULL AFTER status'); } catch {}
     try { await pool.query("ALTER TABLE users ADD COLUMN ban_reason VARCHAR(200) NOT NULL DEFAULT '' AFTER ban_until"); } catch {}
   }
+  // 封禁证据图片（base64 data URL 数组 JSON 序列化）
+  if (!colNames.has('ban_evidence')) {
+    try { await pool.query('ALTER TABLE users ADD COLUMN ban_evidence MEDIUMTEXT NULL AFTER ban_reason'); } catch {}
+  }
 
   // 历史数据对账：最新一条申诉已通过，但账号仍处于临时禁用的，恢复为正常
   // （旧版本申诉接口只更新申诉表、未解封账号，这里一次性修正）
@@ -397,7 +401,7 @@ async function migrate() {
          FROM appeals a
          JOIN (SELECT user_id, MAX(id) AS mid FROM appeals GROUP BY user_id) t ON t.mid=a.id
        ) la ON la.user_id=u.id
-       SET u.status='正常', u.ban_until=NULL, u.ban_reason=''
+       SET u.status='正常', u.ban_until=NULL, u.ban_reason='', u.ban_evidence=NULL
        WHERE u.status='临时禁用' AND la.status='已同意'`
     );
     const n = r && r.affectedRows ? r.affectedRows : 0;

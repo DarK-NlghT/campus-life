@@ -14,6 +14,8 @@ export function verify(token) {
 
 export function publicUser(u) {
   if (!u) return null;
+  let evidence = null;
+  try { evidence = u.ban_evidence ? JSON.parse(u.ban_evidence) : null; } catch { evidence = null; }
   return {
     id: u.id,
     account: u.account,
@@ -22,6 +24,8 @@ export function publicUser(u) {
     role: u.role,
     status: u.status,
     banUntil: u.ban_until || null,
+    banReason: u.ban_reason || '',
+    banEvidence: evidence,
     bio: u.bio || '',
     avatar: u.avatar || null
   };

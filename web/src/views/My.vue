@@ -63,14 +63,22 @@
       </div>
 
       <div class="tiny" style="margin:18px 0 4px">账号</div>
-      <div v-if="auth.user && auth.user.status !== '正常'" class="row between click-row" style="background:#FFF7ED;border-radius:12px;padding:12px" @click="$router.push('/appeals')">
-        <div>
-          <div style="font-size:14.5px;font-weight:600;color:#B26A00">
-            账号状态：{{ auth.user.status }}<template v-if="auth.user.banUntil">（至 {{ fmtDateTime(auth.user.banUntil) }}）</template>
-          </div>
-          <div class="tiny">对处理结果有异议？点此发起申诉</div>
+      <div v-if="auth.user && auth.user.status !== '正常'" style="background:#FFF7ED;border-radius:12px;padding:14px;margin-bottom:6px">
+        <div style="font-size:14.5px;font-weight:600;color:#B26A00">
+          账号状态：{{ auth.user.status }}<template v-if="auth.user.banUntil">（至 {{ fmtDateTime(auth.user.banUntil) }}）</template>
         </div>
-        <span style="color:#B26A00">›</span>
+        <div v-if="auth.user.banReason" style="margin-top:6px;font-size:13.5px;color:#8A5A20;line-height:1.6">
+          <span style="font-weight:600">封禁理由：</span>{{ auth.user.banReason }}
+        </div>
+        <div v-if="auth.user.banEvidence && auth.user.banEvidence.length" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+          <img v-for="(img, i) in auth.user.banEvidence" :key="i" :src="img" alt="封禁证据"
+               style="width:70px;height:70px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #FDE3A0"
+               @click.stop="window.open(img, '_blank')">
+        </div>
+        <div class="row between" style="margin-top:10px">
+          <span class="tiny">对处理结果有异议？</span>
+          <button class="btn btn-sm btn-outline" style="border-color:#E6B26A;color:#B26A00" @click="$router.push('/appeals')">点此发起申诉</button>
+        </div>
       </div>
       <div class="row between click-row" @click="$router.push('/appeals')">
         <div><div style="font-size:14.5px;font-weight:600">我的申诉</div><div class="tiny">对临时禁用 / 封号等处理发起申诉，查看处理结果</div></div>

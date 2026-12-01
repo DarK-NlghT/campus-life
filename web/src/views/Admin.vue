@@ -270,8 +270,22 @@
           </div>
         </div>
         <div class="field" style="margin-top:10px">
-          <label>封禁原因（选填）</label>
+          <label>封禁原因（必填，让用户明白违规原因）</label>
           <textarea v-model.trim="banReason" placeholder="例如：发布违规信息、多次被举报等" maxlength="200"></textarea>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label>证据图片（选填，最多 5 张）</label>
+          <div style="margin-top:6px">
+            <input type="file" accept="image/*" multiple style="display:none" id="ban-evidence" @change="onBanEvidence">
+            <div class="img-grid" v-if="banEvidence.length">
+              <div class="img-item" v-for="(img, i) in banEvidence" :key="i">
+                <img :src="img" alt="证据" @click="openBanEvidencePreview(i)">
+                <span class="del" @click="banEvidence.splice(i,1)">×</span>
+              </div>
+              <label class="img-item add" for="ban-evidence" v-if="banEvidence.length < 5">+</label>
+            </div>
+            <label class="btn btn-sm btn-outline" for="ban-evidence" v-else>选择图片</label>
+          </div>
         </div>
         <div class="modal-actions">
           <button class="btn btn-outline" @click="banTarget = null">取消</button>
@@ -293,6 +307,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import api from '../api';
+import { compressImage } from '../upload.js';
 import { statusCls } from '../utils';
 import { useUi } from '../stores/ui';
 
@@ -334,6 +349,7 @@ const banDays = ref(3);
 const banCustom = ref(false);
 const banCustomDays = ref(7);
 const banReason = ref('');
+const banEvidence = ref([]);
 const banSaving = ref(false);
 const previewImages = ref([]);
 const previewIndex = ref(0);
@@ -402,16 +418,32 @@ function openBan(u) {
   banDays.value = 3;
   banCustom.value = false;
   banCustomDays.value = 7;
-  banReason.value = u.ban_reason || '';
+  banReason.value = '';
+  banEvidence.value = [];
+}
+
+async function onBanEvidence(e) {
+  const files = Array.from(e.target.files || []).slice(0, 5 - banEvidence.value.length);
+  e.target.value = '';
+  if (!files.length) return;
+  for (const f of files) {
+    try { banEvidence.value.push(await compressImage(f, 960, 0.8)); } catch {}
+  }
+}
+
+function openBanEvidencePreview(i) {
+  previewImages.value = banEvidence.value;
+  previewIndex.value = i;
 }
 
 async function confirmBan() {
   const days = banCustom.value ? Number(banCustomDays.value) : banDays.value;
   if (!days || days <= 0 || days > 365) { ui.toast('请输入 1-365 之间的天数'); return; }
+  if (!banReason.value.trim()) { ui.toast('请填写封禁理由，让用户了解违规原因'); return; }
   banSaving.value = true;
   try {
     await api.put('/admin/users/' + banTarget.value.id + '/status',
-      { status: '临时禁用', days, reason: banReason.value });
+      { status: '临时禁用', days, reason: banReason.value, evidence: banEvidence.value.slice(0, 5) });
     ui.toast('已临时禁用 ' + days + ' 天，到期将自动解封');
     banTarget.value = null;
     loadUsers();

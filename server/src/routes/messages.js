@@ -50,8 +50,9 @@ router.post('/appeals', auth, async (req, res) => {
   const { type, reason } = req.body || {};
   const rs = String(reason || '').trim();
   if (!rs) return res.status(400).json({ message: '请填写申诉原因' });
+  // 申诉类型固定为账号申诉（不再让用户选择，避免选错）
   const r = await query('INSERT INTO appeals (user_id,type,reason) VALUES (?,?,?)',
-    [req.user.id, String(type || '其他申诉'), rs.slice(0, 300)]);
+    [req.user.id, '账号申诉', rs.slice(0, 300)]);
   res.json({ id: r.insertId });
 });
 

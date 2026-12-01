@@ -15,22 +15,22 @@
         <span class="k">解封时间</span>
         <span class="v">{{ fmtDateTime(auth.user.banUntil) }}</span>
       </div>
+      <div v-if="auth.user.status !== '正常'" style="margin-top:8px;padding:10px;background:#FFF7ED;border-radius:10px;font-size:13px;color:#8A5A20;line-height:1.6">
+        <div v-if="auth.user.banReason"><span style="font-weight:600">封禁理由：</span>{{ auth.user.banReason }}</div>
+        <div v-if="auth.user.banEvidence && auth.user.banEvidence.length" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
+          <img v-for="(img, i) in auth.user.banEvidence" :key="i" :src="img" alt="封禁证据"
+               style="width:64px;height:64px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #FDE3A0"
+               @click="window.open(img, '_blank')">
+        </div>
+        <div v-if="!auth.user.banReason && (!auth.user.banEvidence || !auth.user.banEvidence.length)" class="tiny muted">封禁详情加载中…</div>
+      </div>
     </div>
 
     <div class="single tight" style="margin-top:12px">
       <div class="h3">发起申诉</div>
       <div class="field" style="margin-top:8px">
-        <label>申诉类型</label>
-        <select v-model="form.type" style="width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;outline:none">
-          <option>禁言申诉</option>
-          <option>封号申诉</option>
-          <option>交易申诉</option>
-          <option>其他申诉</option>
-        </select>
-      </div>
-      <div class="field" style="margin-top:10px">
-        <label>申诉原因</label>
-        <textarea v-model.trim="form.reason" placeholder="请详细说明情况，便于管理员核实（必填，最多 300 字）" maxlength="300"></textarea>
+        <label>申诉理由（必填，最多 300 字）</label>
+        <textarea v-model.trim="form.reason" placeholder="请对照上方封禁理由，详细说明情况，便于管理员核实" maxlength="300"></textarea>
       </div>
       <div class="row" style="justify-content:flex-end;margin-top:4px">
         <button class="btn btn-primary btn-sm" :disabled="submitting" @click="submit">{{ submitting ? '提交中…' : '提交申诉' }}</button>
@@ -42,7 +42,7 @@
       <div v-if="!list.length" class="empty">暂无申诉记录</div>
       <div v-for="a in list" :key="a.id" class="appeal-item">
         <div class="row between">
-          <span style="font-weight:600">{{ a.type }}</span>
+          <span style="font-weight:600">{{ a.type || '账号申诉' }}</span>
           <span class="status" :class="statusCls(a.status)">{{ a.status }}</span>
         </div>
         <div class="tiny muted">{{ fmtDateTime(a.created_at) }}</div>
@@ -64,7 +64,7 @@ const auth = useAuth();
 const ui = useUi();
 const list = ref([]);
 const submitting = ref(false);
-const form = reactive({ type: '禁言申诉', reason: '' });
+const form = reactive({ reason: '' });
 
 async function load() {
   try {
@@ -78,7 +78,7 @@ async function submit() {
   if (!form.reason) { ui.toast('请填写申诉原因'); return; }
   submitting.value = true;
   try {
-    await api.post('/appeals', { type: form.type, reason: form.reason });
+    await api.post('/appeals', { reason: form.reason });
     ui.toast('申诉已提交，请等待管理员处理');
     form.reason = '';
     load();
