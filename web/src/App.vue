@@ -67,6 +67,9 @@ function logout() {
 function bindSocket() {
   const s = connectSocket();
   if (!s) return;
+  // 连接/重连成功后刷新一次用户信息（覆盖服务重启、后台改状态等场景）
+  s.off('connect');
+  s.on('connect', () => { auth.fetchMe().catch(() => {}); });
   s.off('notification:new');
   s.on('notification:new', async n => {
     ui.toast(n.title);

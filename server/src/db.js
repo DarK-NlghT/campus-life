@@ -387,6 +387,25 @@ async function migrate() {
     try { await pool.query("ALTER TABLE users ADD COLUMN ban_reason VARCHAR(200) NOT NULL DEFAULT '' AFTER ban_until"); } catch {}
   }
 
+  // 历史数据对账：最新一条申诉已通过，但账号仍处于临时禁用的，恢复为正常
+  // （旧版本申诉接口只更新申诉表、未解封账号，这里一次性修正）
+  try {
+    const r = await query(
+      `UPDATE users u
+       JOIN (
+         SELECT a.user_id, a.status
+         FROM appeals a
+         JOIN (SELECT user_id, MAX(id) AS mid FROM appeals GROUP BY user_id) t ON t.mid=a.id
+       ) la ON la.user_id=u.id
+       SET u.status='正常', u.ban_until=NULL, u.ban_reason=''
+       WHERE u.status='临时禁用' AND la.status='已同意'`
+    );
+    const n = r && r.affectedRows ? r.affectedRows : 0;
+    if (n) console.warn(`[migrate] 已恢复 ${n} 个申诉通过但仍被禁用的账号`);
+  } catch (e) {
+    console.warn('[migrate] 申诉状态对账失败:', e.message);
+  }
+
   // 私聊 / 二手 / 历史搭子消息支持撤回（群消息表已有该列）
   for (const t of ['private_messages', 'trade_messages', 'buddy_messages']) {
     try {
