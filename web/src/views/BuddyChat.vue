@@ -11,8 +11,7 @@
       <div class="single tight">
         <div class="chat">
           <div class="chat-head">
-            <img v-if="chat.peer.avatar" class="avatar" :src="chat.peer.avatar" style="object-fit:cover">
-            <span v-else class="avatar">{{ chat.peer.name.charAt(0) }}</span>
+            <UserAvatar :user-id="chat.peer.id" :name="chat.peer.name" :avatar="chat.peer.avatar" />
             <div style="flex:1">
               <div style="font-weight:600">{{ chat.peer.name }}</div>
               <div class="tiny">{{ chat.peer.college }} · 历史搭子 · 消息实时同步</div>
@@ -20,10 +19,11 @@
             <button class="btn btn-ghost btn-sm" @click="openReview">评价 TA</button>
           </div>
           <div class="chat-body" ref="bodyEl">
-            <div v-for="m in messages" :key="m.id" class="bubble" :class="m.mine ? 'me' : 'them'">
+            <div v-for="m in messages" :key="m.id" class="bubble" :class="m.mine ? 'me' : 'them'" @contextmenu.prevent="tryRecall(m)">
               <div class="tiny" v-if="!m.mine" style="opacity:.75;margin-bottom:2px">{{ m.userName }}</div>
-              <div>{{ m.content }}</div>
+              <div :style="m.recalled ? 'color:#9AAFC4;font-style:italic' : ''">{{ m.recalled ? '消息已撤回' : m.content }}</div>
               <div class="t">{{ m.createdAt }}</div>
+              <div v-if="m.mine && !m.recalled && canRecall(m)" class="tool" @click.stop="tryRecall(m)">撤回</div>
             </div>
             <div v-if="!messages.length" class="empty">你们已经是历史搭子，打个招呼吧</div>
           </div>
@@ -75,6 +75,7 @@ import api from '../api';
 import { connectSocket } from '../socket';
 import { useAuth } from '../stores/auth';
 import { useUi } from '../stores/ui';
+import UserAvatar from '../components/UserAvatar.vue';
 
 const route = useRoute();
 const auth = useAuth();
@@ -99,14 +100,38 @@ const starDefs = [
 ];
 
 function normalize(m) {
+  const full = String(m.createdAt || m.created_at || '');
   return {
     id: Number(m.id),
     userId: Number(m.userId ?? m.user_id),
     userName: m.userName || m.user_name,
     content: m.content,
+    recalled: !!m.recalled,
     mine: m.mine !== undefined ? !!m.mine : Number(m.user_id) === auth.user.id,
-    createdAt: String(m.createdAt || m.created_at || '').replace('T', ' ').slice(0, 16)
+    createdAt: full.replace('T', ' ').slice(0, 16),
+    ts: full
   };
+}
+
+// 仅自己发出、未撤回、且 2 分钟内的消息可撤回
+function canRecall(m) {
+  const t = new Date((m.ts || '').replace(' ', 'T')).getTime();
+  return !!t && (Date.now() - t) < 120000;
+}
+
+function tryRecall(m) {
+  if (!m.mine || m.recalled) return;
+  if (!canRecall(m)) { ui.toast('发出超过 2 分钟的消息无法撤回'); return; }
+  if (!confirm('撤回这条消息？')) return;
+  if (!socket) socket = connectSocket();
+  socket.emit('buddy:recall', { chatId, messageId: m.id }, res => {
+    if (res && res.error) ui.toast(res.error);
+  });
+}
+
+function onUpdate(m) {
+  const target = messages.value.find(x => x.id === Number(m.id));
+  if (target) { target.recalled = true; target.content = '消息已撤回'; }
 }
 
 async function scrollBottom() {
@@ -138,6 +163,7 @@ function bindSocket() {
     messages.value.push(normalize(m));
     scrollBottom();
   });
+  socket.on('buddy:update', onUpdate);
 }
 
 function send() {
@@ -202,6 +228,7 @@ onUnmounted(() => {
   if (socket) {
     socket.emit('buddy:leave', { chatId });
     socket.off('buddy:new');
+    socket.off('buddy:update', onUpdate);
   }
 });
 </script>

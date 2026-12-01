@@ -87,10 +87,11 @@ export function initSocket(io) {
 
     socket.on('group:recall', async ({ groupId, messageId }, ack) => {
       const msg = await one('SELECT * FROM group_messages WHERE id=? AND group_id=?', [messageId, groupId]);
-      if (!msg || msg.user_id !== user.id) {
-        if (typeof ack === 'function') ack({ error: '只能撤回自己发送的消息' });
-        return;
-      }
+      if (!msg) { if (typeof ack === 'function') ack({ error: '消息不存在' }); return; }
+      if (msg.user_id !== user.id) { if (typeof ack === 'function') ack({ error: '只能撤回自己发送的消息' }); return; }
+      if (msg.recalled) { if (typeof ack === 'function') ack({ error: '消息已撤回' }); return; }
+      const fresh = await one('SELECT id FROM group_messages WHERE id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)', [messageId]);
+      if (!fresh) { if (typeof ack === 'function') ack({ error: '发出超过 2 分钟，无法撤回' }); return; }
       await query('UPDATE group_messages SET recalled=1 WHERE id=?', [messageId]);
       emitGroup(Number(groupId), 'group:update', { id: messageId, group_id: Number(groupId), recalled: true, content: '消息已撤回' });
       if (typeof ack === 'function') ack({ ok: true });
@@ -105,6 +106,18 @@ export function initSocket(io) {
 
     socket.on('trade:leave', ({ conversationId }) => {
       socket.leave('trade:' + conversationId);
+    });
+
+    socket.on('trade:recall', async ({ conversationId, messageId }, ack) => {
+      const msg = await one('SELECT * FROM trade_messages WHERE id=? AND conversation_id=?', [messageId, conversationId]);
+      if (!msg) { if (typeof ack === 'function') ack({ error: '消息不存在' }); return; }
+      if (msg.user_id !== user.id) { if (typeof ack === 'function') ack({ error: '只能撤回自己发送的消息' }); return; }
+      if (msg.recalled) { if (typeof ack === 'function') ack({ error: '消息已撤回' }); return; }
+      const fresh = await one('SELECT id FROM trade_messages WHERE id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)', [messageId]);
+      if (!fresh) { if (typeof ack === 'function') ack({ error: '发出超过 2 分钟，无法撤回' }); return; }
+      await query('UPDATE trade_messages SET recalled=1 WHERE id=?', [messageId]);
+      emitTrade(Number(conversationId), 'trade:update', { id: messageId, conversation_id: Number(conversationId), recalled: true, content: '消息已撤回' });
+      if (typeof ack === 'function') ack({ ok: true });
     });
 
     socket.on('trade:send', async ({ conversationId, content }, ack) => {
@@ -138,7 +151,7 @@ export function initSocket(io) {
         [c.id, user.id, text]);
       const payload = {
         id: r.insertId, conversation_id: c.id, user_id: user.id, user_name: user.name,
-        content: text, created_at: new Date().toISOString()
+        content: text, recalled: false, created_at: new Date().toISOString()
       };
       emitTrade(c.id, 'trade:new', payload);
       const peerId = c.buyer_id === user.id ? c.seller_id : c.buyer_id;
@@ -157,6 +170,18 @@ export function initSocket(io) {
 
     socket.on('private:leave', ({ chatId }) => {
       socket.leave('private:' + chatId);
+    });
+
+    socket.on('private:recall', async ({ chatId, messageId }, ack) => {
+      const msg = await one('SELECT * FROM private_messages WHERE id=? AND chat_id=?', [messageId, chatId]);
+      if (!msg) { if (typeof ack === 'function') ack({ error: '消息不存在' }); return; }
+      if (msg.user_id !== user.id) { if (typeof ack === 'function') ack({ error: '只能撤回自己发送的消息' }); return; }
+      if (msg.recalled) { if (typeof ack === 'function') ack({ error: '消息已撤回' }); return; }
+      const fresh = await one('SELECT id FROM private_messages WHERE id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)', [messageId]);
+      if (!fresh) { if (typeof ack === 'function') ack({ error: '发出超过 2 分钟，无法撤回' }); return; }
+      await query('UPDATE private_messages SET recalled=1 WHERE id=?', [messageId]);
+      emitPrivate(Number(chatId), 'private:update', { id: messageId, chat_id: Number(chatId), recalled: true, content: '消息已撤回' });
+      if (typeof ack === 'function') ack({ ok: true });
     });
 
     socket.on('private:send', async ({ chatId, content }, ack) => {
@@ -186,7 +211,7 @@ export function initSocket(io) {
         [c.id, user.id, text]);
       const payload = {
         id: r.insertId, chat_id: c.id, user_id: user.id, user_name: user.name,
-        content: text, created_at: new Date().toISOString()
+        content: text, recalled: false, created_at: new Date().toISOString()
       };
       emitPrivate(c.id, 'private:new', payload);
       const peerId = c.owner_id === user.id ? c.partner_id : c.owner_id;
@@ -204,6 +229,18 @@ export function initSocket(io) {
 
     socket.on('buddy:leave', ({ chatId }) => {
       socket.leave('buddy:' + chatId);
+    });
+
+    socket.on('buddy:recall', async ({ chatId, messageId }, ack) => {
+      const msg = await one('SELECT * FROM buddy_messages WHERE id=? AND chat_id=?', [messageId, chatId]);
+      if (!msg) { if (typeof ack === 'function') ack({ error: '消息不存在' }); return; }
+      if (msg.user_id !== user.id) { if (typeof ack === 'function') ack({ error: '只能撤回自己发送的消息' }); return; }
+      if (msg.recalled) { if (typeof ack === 'function') ack({ error: '消息已撤回' }); return; }
+      const fresh = await one('SELECT id FROM buddy_messages WHERE id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 2 MINUTE)', [messageId]);
+      if (!fresh) { if (typeof ack === 'function') ack({ error: '发出超过 2 分钟，无法撤回' }); return; }
+      await query('UPDATE buddy_messages SET recalled=1 WHERE id=?', [messageId]);
+      emitBuddy(Number(chatId), 'buddy:update', { id: messageId, chat_id: Number(chatId), recalled: true, content: '消息已撤回' });
+      if (typeof ack === 'function') ack({ ok: true });
     });
 
     socket.on('buddy:send', async ({ chatId, content }, ack) => {
@@ -226,7 +263,7 @@ export function initSocket(io) {
           [c.id, user.id, text]);
         const payload = {
           id: r.insertId, chat_id: c.id, user_id: user.id, user_name: user.name,
-          content: text, created_at: new Date().toISOString()
+          content: text, recalled: false, created_at: new Date().toISOString()
         };
         emitBuddy(c.id, 'buddy:new', payload);
         const peerId = c.user_a === user.id ? c.user_b : c.user_a;

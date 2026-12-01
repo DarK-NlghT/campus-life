@@ -26,6 +26,7 @@ const routes = [
   { path: '/my/trade', component: () => import('./views/MyTrade.vue') },
   { path: '/my/buddies', component: () => import('./views/BuddyHistory.vue') },
   { path: '/reviews', component: () => import('./views/Reviews.vue') },
+  { path: '/appeals', component: () => import('./views/Appeals.vue') },
   { path: '/profile', component: () => import('./views/Profile.vue') },
   { path: '/admin/:tab?', component: () => import('./views/Admin.vue'), meta: { admin: true } },
   { path: '/:pathMatch(.*)*', redirect: '/home' }

@@ -125,7 +125,8 @@ router.get('/chats/:id', auth, async (req, res) => {
     id: c.id,
     peer,
     messages: msgs.map(m => ({
-      id: m.id, userId: m.user_id, userName: m.name, content: m.content,
+      id: m.id, userId: m.user_id, userName: m.name,
+      content: m.recalled ? '消息已撤回' : m.content, recalled: !!m.recalled,
       createdAt: m.created_at, mine: m.user_id === req.user.id
     }))
   });

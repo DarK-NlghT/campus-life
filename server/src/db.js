@@ -32,6 +32,8 @@ const SCHEMA = [
     college VARCHAR(64) NOT NULL DEFAULT '信息工程学院',
     role ENUM('user','admin') NOT NULL DEFAULT 'user',
     status ENUM('正常','临时禁用','永久封号') NOT NULL DEFAULT '正常',
+    ban_until DATETIME NULL,
+    ban_reason VARCHAR(200) NOT NULL DEFAULT '',
     bio VARCHAR(255) NOT NULL DEFAULT '',
     avatar MEDIUMTEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -135,6 +137,7 @@ const SCHEMA = [
     conversation_id INT NOT NULL,
     user_id INT NOT NULL,
     content VARCHAR(1000) NOT NULL,
+    recalled TINYINT(1) NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_convo (conversation_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -222,6 +225,7 @@ const SCHEMA = [
     chat_id INT NOT NULL,
     user_id INT NOT NULL,
     content VARCHAR(1000) NOT NULL,
+    recalled TINYINT(1) NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_chat (chat_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
@@ -307,6 +311,7 @@ const SCHEMA = [
     chat_id INT NOT NULL,
     user_id INT NOT NULL,
     content VARCHAR(500) NOT NULL,
+    recalled TINYINT(1) NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_chat (chat_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
@@ -358,6 +363,26 @@ async function migrate() {
   try {
     await pool.query('ALTER TABLE reviews MODIFY COLUMN invite_id INT NULL');
   } catch {}
+
+  // 证据/商品图片存 base64，旧库列可能是 VARCHAR(255) 导致截断图裂
+  try { await pool.query('ALTER TABLE report_images MODIFY COLUMN path MEDIUMTEXT NOT NULL'); } catch {}
+  try { await pool.query('ALTER TABLE product_images MODIFY COLUMN path MEDIUMTEXT NOT NULL'); } catch {}
+
+  // 临时禁用的到期时间与原因
+  if (!colNames.has('ban_until')) {
+    try { await pool.query('ALTER TABLE users ADD COLUMN ban_until DATETIME NULL AFTER status'); } catch {}
+    try { await pool.query("ALTER TABLE users ADD COLUMN ban_reason VARCHAR(200) NOT NULL DEFAULT '' AFTER ban_until"); } catch {}
+  }
+
+  // 私聊 / 二手 / 历史搭子消息支持撤回（群消息表已有该列）
+  for (const t of ['private_messages', 'trade_messages', 'buddy_messages']) {
+    try {
+      const tc = await query('SHOW COLUMNS FROM ' + t);
+      if (!tc.some(c => c.Field === 'recalled')) {
+        await pool.query('ALTER TABLE ' + t + ' ADD COLUMN recalled TINYINT(1) NOT NULL DEFAULT 0');
+      }
+    } catch {}
+  }
 }
 
 export function db() {

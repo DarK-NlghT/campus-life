@@ -66,10 +66,6 @@
           {{ loading ? '处理中…' : labelMap[mode].submit }}
         </button>
       </form>
-
-      <p class="tiny center" style="margin-top:18px;line-height:1.8">
-        演示账号：学生 20244590 / 123456（另有 20244591、20244592、20244593）<br>管理员 20244585 / 123456
-      </p>
     </div>
   </div>
 </template>

@@ -6,7 +6,7 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { Server } from 'socket.io';
 import 'dotenv/config';
-import { initDb } from './db.js';
+import { initDb, query } from './db.js';
 import { setIO } from './realtime.js';
 import { initSocket } from './socket.js';
 import authRoutes from './routes/auth.js';
@@ -64,11 +64,23 @@ setIO(io);
 initSocket(io);
 
 const PORT = Number(process.env.PORT || 3000);
+
+// 临时禁用到期自动解封
+async function unbanExpired() {
+  try {
+    await query(
+      "UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE status='临时禁用' AND ban_until IS NOT NULL AND ban_until <= NOW()"
+    );
+  } catch (e) { /* 忽略轮询错误 */ }
+}
+
 initDb()
   .then(() => {
     server.listen(PORT, () => {
       console.log('校园生活助手后端已启动: http://localhost:' + PORT);
     });
+    unbanExpired();
+    setInterval(unbanExpired, 60000);
   })
   .catch(err => {
     console.error('数据库初始化失败：', err.message);

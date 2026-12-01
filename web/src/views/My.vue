@@ -6,8 +6,7 @@
     </div>
     <div class="single">
       <div class="row" style="gap:14px">
-        <div class="avatar lg" v-if="!auth.user?.avatar">{{ (auth.user?.name || '?').charAt(0) }}</div>
-        <img v-else class="avatar lg" :src="auth.user.avatar" style="object-fit:cover">
+        <UserAvatar :user-id="auth.user?.id" :name="auth.user?.name" :avatar="auth.user?.avatar" size="lg" />
         <div style="flex:1">
           <div style="font-size:20px;font-weight:700">{{ auth.user?.name }}</div>
           <div class="muted" style="margin-top:2px">{{ auth.user?.college }} · {{ auth.user?.account }}</div>
@@ -64,6 +63,19 @@
       </div>
 
       <div class="tiny" style="margin:18px 0 4px">账号</div>
+      <div v-if="auth.user && auth.user.status !== '正常'" class="row between click-row" style="background:#FFF7ED;border-radius:12px;padding:12px" @click="$router.push('/appeals')">
+        <div>
+          <div style="font-size:14.5px;font-weight:600;color:#B26A00">
+            账号状态：{{ auth.user.status }}<template v-if="auth.user.banUntil">（至 {{ fmtDateTime(auth.user.banUntil) }}）</template>
+          </div>
+          <div class="tiny">对处理结果有异议？点此发起申诉</div>
+        </div>
+        <span style="color:#B26A00">›</span>
+      </div>
+      <div class="row between click-row" @click="$router.push('/appeals')">
+        <div><div style="font-size:14.5px;font-weight:600">我的申诉</div><div class="tiny">对临时禁用 / 封号等处理发起申诉，查看处理结果</div></div>
+        <span style="color:#9AAFC4">›</span>
+      </div>
       <div class="row between click-row" @click="$router.push('/profile')">
         <div><div style="font-size:14.5px;font-weight:600">个人资料</div><div class="tiny">头像、学号、学院、兴趣标签与简介</div></div>
         <span style="color:#9AAFC4">›</span>
@@ -79,6 +91,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useAuth } from '../stores/auth';
+import { fmtDateTime } from '../utils';
+import UserAvatar from '../components/UserAvatar.vue';
 
 const auth = useAuth();
 const stats = computed(() => auth.stats || {});

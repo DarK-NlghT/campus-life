@@ -25,7 +25,7 @@
         <div v-for="c in privates" :key="'p' + c.id" class="single chat-item" :class="{ unread: chat.count('private:' + c.id) }" @click="$router.push('/pchat/' + c.id)">
           <div class="row between">
             <div class="row" style="gap:12px;min-width:0">
-              <span class="avatar lg" :style="{ background: 'linear-gradient(135deg,#2F91DA,#0067C5)' }">{{ c.peerName.charAt(0) }}</span>
+              <UserAvatar :user-id="c.peerId" :name="c.peerName" :avatar="c.peerAvatar" size="lg" />
               <div style="min-width:0">
                 <div style="font-size:16px;font-weight:700">{{ c.peerName }}</div>
                 <div class="tiny">{{ c.title }} · {{ c.place }}</div>
@@ -83,8 +83,7 @@
         <div v-for="r in pendingIncoming" :key="'r' + r.id" class="single chat-item">
           <div class="row between">
             <div class="row" style="gap:12px;min-width:0">
-              <img v-if="r.avatar" class="avatar lg" :src="r.avatar" style="object-fit:cover">
-              <span v-else class="avatar lg" :style="{ background: 'linear-gradient(135deg,#2F91DA,#0067C5)' }">{{ r.name.charAt(0) }}</span>
+              <UserAvatar :user-id="r.requester_id" :name="r.name" :avatar="r.avatar" size="lg" />
               <div style="min-width:0">
                 <div style="font-size:16px;font-weight:700">{{ r.name }}</div>
                 <div class="tiny">{{ r.college }} · {{ r.account }}</div>
@@ -103,8 +102,7 @@
         <div v-for="c in buddyChats" :key="'b' + c.id" class="single chat-item" :class="{ unread: chat.count('buddy:' + c.id) }" @click="$router.push('/bchat/' + c.id)">
           <div class="row between">
             <div class="row" style="gap:12px;min-width:0">
-              <img v-if="c.peer.avatar" class="avatar lg" :src="c.peer.avatar" style="object-fit:cover">
-              <span v-else class="avatar lg" :style="{ background: 'linear-gradient(135deg,#9A6100,#002E6E)' }">{{ c.peer.name.charAt(0) }}</span>
+              <UserAvatar :user-id="c.peer.id" :name="c.peer.name" :avatar="c.peer.avatar" size="lg" color="linear-gradient(135deg,#9A6100,#002E6E)" />
               <div style="min-width:0">
                 <div style="font-size:16px;font-weight:700">{{ c.peer.name }}</div>
                 <div class="tiny">{{ c.peer.college }}</div>
@@ -159,6 +157,7 @@ import api from '../api';
 import { useAuth } from '../stores/auth';
 import { useUi } from '../stores/ui';
 import { useChat } from '../stores/chat';
+import UserAvatar from '../components/UserAvatar.vue';
 
 const auth = useAuth();
 const ui = useUi();

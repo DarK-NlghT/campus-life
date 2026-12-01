@@ -42,10 +42,13 @@
                     <td>{{ u.name }}</td>
                     <td>{{ u.college }}</td>
                     <td>{{ u.role === 'admin' ? '管理员' : '学生' }}</td>
-                    <td><span class="status" :class="statusCls(u.status)">{{ u.status }}</span></td>
+                    <td>
+                      <span class="status" :class="statusCls(u.status)">{{ u.status }}</span>
+                      <div class="tiny muted" v-if="u.status === '临时禁用' && u.ban_until">解封至 {{ fmtTime(u.ban_until) }}</div>
+                    </td>
                     <td class="row" style="gap:6px">
                       <button v-if="u.role !== 'admin' && u.status !== '正常'" class="btn btn-ghost btn-sm" @click="setUserStatus(u, '正常')">恢复</button>
-                      <button v-if="u.role !== 'admin' && u.status === '正常'" class="btn btn-outline btn-sm" @click="setUserStatus(u, '临时禁用')">临时禁用</button>
+                      <button v-if="u.role !== 'admin' && u.status === '正常'" class="btn btn-outline btn-sm" @click="openBan(u)">临时禁用</button>
                       <button v-if="u.role !== 'admin' && u.status !== '永久封号'" class="btn btn-danger btn-sm" @click="setUserStatus(u, '永久封号')">封号</button>
                     </td>
                   </tr>
@@ -245,6 +248,31 @@
         </div>
       </div>
     </div>
+
+    <div v-if="banTarget" class="modal-mask" @click.self="banTarget = null">
+      <div class="modal">
+        <h3>临时禁用 · {{ banTarget.name }}（{{ banTarget.account }}）</h3>
+        <div class="field" style="margin-top:12px">
+          <label>封禁时长（到期自动解封）</label>
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+            <button v-for="d in [1, 3, 7, 30]" :key="d" class="btn btn-sm"
+              :class="!banCustom && banDays === d ? 'btn-primary' : 'btn-outline'"
+              @click="banCustom = false; banDays = d">{{ d }} 天</button>
+            <button class="btn btn-sm" :class="banCustom ? 'btn-primary' : 'btn-outline'" @click="banCustom = true">自定义</button>
+            <input v-if="banCustom" v-model.number="banCustomDays" type="number" min="1" max="365"
+              style="width:96px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;outline:none">
+          </div>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label>封禁原因（选填）</label>
+          <textarea v-model.trim="banReason" placeholder="例如：发布违规信息、多次被举报等" maxlength="200"></textarea>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-outline" @click="banTarget = null">取消</button>
+          <button class="btn btn-primary" :disabled="banSaving" @click="confirmBan">{{ banSaving ? '处理中…' : '确认禁用' }}</button>
+        </div>
+      </div>
+    </div>
   </main>
 </template>
 
@@ -288,6 +316,16 @@ const reportDetail = ref(null);
 const reportOpinion = ref('');
 const appealDetail = ref(null);
 const appealOpinion = ref('');
+const banTarget = ref(null);
+const banDays = ref(3);
+const banCustom = ref(false);
+const banCustomDays = ref(7);
+const banReason = ref('');
+const banSaving = ref(false);
+
+function fmtTime(t) {
+  return String(t || '').replace('T', ' ').slice(0, 16);
+}
 
 const allChecked = computed(() => words.value.length > 0 && checkedIds.value.length === words.value.length);
 
@@ -333,13 +371,38 @@ async function loadTab() {
 }
 
 async function setUserStatus(u, status) {
-  if (status === '永久封号' && !confirm('确定永久封禁该账号？')) return;
+  if (status === '永久封号' && !confirm('确定永久封禁该账号？解封需由管理员手动恢复。')) return;
   try {
     await api.put('/admin/users/' + u.id + '/status', { status });
     ui.toast('账号状态已更新为：' + status);
     loadUsers();
   } catch (e) {
     ui.toast(e.message);
+  }
+}
+
+function openBan(u) {
+  banTarget.value = u;
+  banDays.value = 3;
+  banCustom.value = false;
+  banCustomDays.value = 7;
+  banReason.value = u.ban_reason || '';
+}
+
+async function confirmBan() {
+  const days = banCustom.value ? Number(banCustomDays.value) : banDays.value;
+  if (!days || days <= 0 || days > 365) { ui.toast('请输入 1-365 之间的天数'); return; }
+  banSaving.value = true;
+  try {
+    await api.put('/admin/users/' + banTarget.value.id + '/status',
+      { status: '临时禁用', days, reason: banReason.value });
+    ui.toast('已临时禁用 ' + days + ' 天，到期将自动解封');
+    banTarget.value = null;
+    loadUsers();
+  } catch (e) {
+    ui.toast(e.message);
+  } finally {
+    banSaving.value = false;
   }
 }
 

@@ -28,11 +28,13 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from './stores/auth';
 import { useUi } from './stores/ui';
 import { useChat } from './stores/chat';
+import { useUserCache } from './stores/userCache';
 import { connectSocket, disconnectSocket, getSocket } from './socket';
 
 const auth = useAuth();
 const ui = useUi();
 const chat = useChat();
+const userCache = useUserCache();
 const route = useRoute();
 const router = useRouter();
 
@@ -69,6 +71,17 @@ function bindSocket() {
   s.on('notification:new', async n => {
     ui.toast(n.title);
     try { await auth.fetchMe(); } catch { /* ignore */ }
+  });
+  // 任意用户资料（头像/昵称）变更 → 写入全局缓存，所有头像组件实时刷新
+  s.off('user:update');
+  s.on('user:update', data => {
+    if (!data || data.id == null) return;
+    userCache.set(data.id, { name: data.name, avatar: data.avatar });
+    // 自己改了资料：同步本地 auth.user（顶栏 / 我的页立即更新）
+    if (auth.user && Number(data.id) === Number(auth.user.id)) {
+      if (data.name != null) auth.user.name = data.name;
+      if (data.avatar !== undefined) auth.user.avatar = data.avatar;
+    }
   });
   // 私聊 / 群聊 / 二手沟通 新消息提醒
   s.off('message:new');

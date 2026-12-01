@@ -22,10 +22,11 @@
             <button class="btn btn-outline btn-sm" @click="showPrice = true">改价格</button>
           </div>
           <div class="chat-body" ref="bodyEl">
-            <div v-for="m in messages" :key="m.id + '-' + m.created_at" class="bubble" :class="m.user_id === auth.user.id ? 'me' : 'them'">
+            <div v-for="m in messages" :key="m.id + '-' + m.created_at" class="bubble" :class="m.user_id === auth.user.id ? 'me' : 'them'" @contextmenu.prevent="tryRecall(m)">
               <div class="tiny" v-if="m.user_id !== auth.user.id" style="opacity:.75;margin-bottom:2px">{{ m.user_name }}</div>
-              <div>{{ m.content }}</div>
+              <div :style="m.recalled ? 'color:#9AAFC4;font-style:italic' : ''">{{ m.recalled ? '消息已撤回' : m.content }}</div>
               <div class="t">{{ m.created_at }}</div>
+              <div v-if="m.user_id === auth.user.id && !m.recalled && !convo.closed && canRecall(m)" class="tool" @click.stop="tryRecall(m)">撤回</div>
             </div>
             <div v-if="!messages.length" class="empty">还没有消息</div>
           </div>
@@ -78,13 +79,38 @@ const convoId = Number(route.params.id);
 let socket = null;
 
 function normalize(m) {
+  const full = String(m.created_at || '');
   return {
     id: Number(m.id) || Number(m.created_at),
     user_id: Number(m.user_id),
     user_name: m.user_name,
     content: m.content,
-    created_at: String(m.created_at || '').replace('T', ' ').slice(0, 16)
+    recalled: !!m.recalled,
+    created_at: full.replace('T', ' ').slice(0, 16),
+    ts: full
   };
+}
+
+// 仅自己发出、未撤回、且 2 分钟内的消息可撤回
+function canRecall(m) {
+  const t = new Date((m.ts || '').replace(' ', 'T')).getTime();
+  return !!t && (Date.now() - t) < 120000;
+}
+
+function tryRecall(m) {
+  if (m.user_id !== auth.user.id || m.recalled) return;
+  if (convo.value?.closed) { ui.toast('交易已结束，无法撤回消息'); return; }
+  if (!canRecall(m)) { ui.toast('发出超过 2 分钟的消息无法撤回'); return; }
+  if (!confirm('撤回这条消息？')) return;
+  if (!socket) socket = connectSocket();
+  socket.emit('trade:recall', { conversationId: convoId, messageId: m.id }, res => {
+    if (res && res.error) ui.toast(res.error);
+  });
+}
+
+function onUpdate(m) {
+  const target = messages.value.find(x => x.id === Number(m.id));
+  if (target) { target.recalled = true; target.content = '消息已撤回'; }
 }
 
 async function scrollBottom() {
@@ -117,6 +143,7 @@ function bindSocket() {
     messages.value.push(normalize(m));
     scrollBottom();
   });
+  socket.on('trade:update', onUpdate);
 }
 
 function send() {
@@ -148,6 +175,7 @@ onUnmounted(() => {
   if (socket) {
     socket.emit('trade:leave', { conversationId: convoId });
     socket.off('trade:new');
+    socket.off('trade:update', onUpdate);
   }
 });
 </script>

@@ -18,7 +18,7 @@ async function loadChat(id, userId) {
 router.get('/list', auth, async (req, res) => {
   const rows = await query(
     `SELECT c.*, i.title AS invite_title, i.place, i.start_time, i.status AS invite_status,
-      o.name AS owner_name, p.name AS partner_name
+      o.name AS owner_name, o.avatar AS owner_avatar, p.name AS partner_name, p.avatar AS partner_avatar
      FROM private_chats c JOIN invites i ON i.id=c.invite_id
      JOIN users o ON o.id=c.owner_id JOIN users p ON p.id=c.partner_id
      WHERE c.owner_id=? OR c.partner_id=? ORDER BY c.id DESC`, [req.user.id, req.user.id]
@@ -39,6 +39,8 @@ router.get('/list', auth, async (req, res) => {
     startTime: c.start_time,
     inviteStatus: c.invite_status,
     peerName: c.owner_id === req.user.id ? c.partner_name : c.owner_name,
+    peerId: c.owner_id === req.user.id ? c.partner_id : c.owner_id,
+    peerAvatar: c.owner_id === req.user.id ? (c.partner_avatar || null) : (c.owner_avatar || null),
     role: c.owner_id === req.user.id ? 'owner' : 'partner',
     lastMessage: last[c.id]
       ? { content: last[c.id].content, time: last[c.id].created_at, user: last[c.id].name }
@@ -67,7 +69,8 @@ router.get('/:id', auth, async (req, res) => {
       id: m.id,
       userId: m.user_id,
       userName: m.name,
-      content: m.content,
+      content: m.recalled ? '消息已撤回' : m.content,
+      recalled: !!m.recalled,
       createdAt: m.created_at,
       mine: m.user_id === req.user.id
     }))

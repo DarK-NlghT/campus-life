@@ -12,8 +12,7 @@
     <div v-else class="single">
       <div v-for="(b, i) in list" :key="i" class="buddy-card">
         <div class="row" style="gap:14px">
-          <div class="avatar lg" v-if="!b.avatar" :style="{ background: 'linear-gradient(135deg,#2F91DA,#0067C5)' }">{{ (b.name || '?').charAt(0) }}</div>
-          <img v-else class="avatar lg" :src="b.avatar" style="object-fit:cover">
+          <UserAvatar :user-id="b.id" :name="b.name" :avatar="b.avatar" size="lg" />
           <div style="flex:1;min-width:0">
             <div style="font-size:16px;font-weight:700">{{ b.name }}</div>
             <div class="muted" style="font-size:12.5px">{{ b.college }} · {{ b.account }}</div>
@@ -72,6 +71,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api';
 import { useUi } from '../stores/ui';
+import UserAvatar from '../components/UserAvatar.vue';
 
 const ui = useUi();
 const router = useRouter();

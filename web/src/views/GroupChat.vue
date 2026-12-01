@@ -24,11 +24,11 @@
           </div>
           <div v-else class="chat-body" ref="bodyEl">
             <template v-if="messages.length">
-              <div v-for="m in messages" :key="m.id" class="bubble" :class="m.user_id === auth.user.id ? 'me' : 'them'">
+              <div v-for="m in messages" :key="m.id" class="bubble" :class="m.user_id === auth.user.id ? 'me' : 'them'" @contextmenu.prevent="tryRecall(m)">
                 <div class="tiny" v-if="m.user_id !== auth.user.id" style="opacity:.75;margin-bottom:2px">{{ m.user_name }}</div>
-                <div>{{ m.recalled ? '消息已撤回' : m.content }}</div>
+                <div :style="m.recalled ? 'color:#9AAFC4;font-style:italic' : ''">{{ m.recalled ? '消息已撤回' : m.content }}</div>
                 <div class="t">{{ m.created_at }}</div>
-                <div v-if="m.user_id === auth.user.id && !m.recalled && !group.archived" class="tool" @click="recall(m)">撤回</div>
+                <div v-if="m.user_id === auth.user.id && !m.recalled && !group.archived && canRecall(m)" class="tool" @click.stop="tryRecall(m)">撤回</div>
               </div>
             </template>
             <div v-else class="empty">还没有消息，打个招呼吧</div>
@@ -73,14 +73,22 @@ async function scrollBottom() {
 }
 
 function formatMsg(m) {
+  const full = String(m.created_at || '');
   return {
     id: m.id,
     user_id: Number(m.user_id),
     user_name: m.user_name,
     content: m.content,
     recalled: !!m.recalled,
-    created_at: String(m.created_at || '').replace('T', ' ').slice(0, 16)
+    created_at: full.replace('T', ' ').slice(0, 16),
+    ts: full
   };
+}
+
+// 仅自己发出、未撤回、且 2 分钟内的消息可撤回
+function canRecall(m) {
+  const t = new Date((m.ts || '').replace(' ', 'T')).getTime();
+  return !!t && (Date.now() - t) < 120000;
 }
 
 async function load() {
@@ -131,8 +139,12 @@ async function send() {
   });
 }
 
-function recall(m) {
+function tryRecall(m) {
+  if (m.user_id !== auth.user.id || m.recalled) return;
+  if (group.value?.archived) { ui.toast('邀约已结束，无法撤回消息'); return; }
+  if (!canRecall(m)) { ui.toast('发出超过 2 分钟的消息无法撤回'); return; }
   if (!confirm('撤回这条消息？')) return;
+  if (!socket) socket = connectSocket();
   socket.emit('group:recall', { groupId, messageId: m.id }, res => {
     if (res && res.error) ui.toast(res.error);
   });

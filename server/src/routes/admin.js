@@ -35,7 +35,7 @@ router.get('/users', async (req, res) => {
     params.push(`%${kw}%`, `%${kw}%`, `%${kw}%`);
   }
   const rows = await query(
-    `SELECT id,account,name,college,role,status,created_at FROM users ${where} ORDER BY id ASC`, params
+    `SELECT id,account,name,college,role,status,ban_until,ban_reason,created_at FROM users ${where} ORDER BY id ASC`, params
   );
   res.json(rows);
 });
@@ -49,7 +49,19 @@ router.put('/users/:id/status', async (req, res) => {
   const u = await one('SELECT * FROM users WHERE id=?', [id]);
   if (!u) return res.status(404).json({ message: '用户不存在' });
   if (u.role === 'admin') return res.status(400).json({ message: '不能封禁管理员账号' });
-  await query('UPDATE users SET status=? WHERE id=?', [status, id]);
+  const reason = String((req.body || {}).reason || '').slice(0, 200);
+  if (status === '临时禁用') {
+    const days = Number((req.body || {}).days);
+    if (!days || days <= 0 || days > 365) {
+      return res.status(400).json({ message: '请选择有效的封禁天数（1-365 天）' });
+    }
+    await query('UPDATE users SET status=?, ban_until=DATE_ADD(NOW(), INTERVAL ? DAY), ban_reason=? WHERE id=?',
+      [status, days, reason, id]);
+  } else if (status === '永久封号') {
+    await query('UPDATE users SET status=?, ban_until=NULL, ban_reason=? WHERE id=?', [status, reason, id]);
+  } else {
+    await query("UPDATE users SET status='正常', ban_until=NULL, ban_reason='' WHERE id=?", [id]);
+  }
   // 被限制的账号：正在发布/进行的邀约作废，在售商品下架
   if (status === '临时禁用' || status === '永久封号') {
     await query(

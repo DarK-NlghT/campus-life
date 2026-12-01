@@ -21,6 +21,7 @@ export function publicUser(u) {
     college: u.college,
     role: u.role,
     status: u.status,
+    banUntil: u.ban_until || null,
     bio: u.bio || '',
     avatar: u.avatar || null
   };

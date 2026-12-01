@@ -10,6 +10,10 @@ export function emitUser(userId, event, data) {
   if (io) io.to('user:' + userId).emit(event, data);
 }
 
+export function broadcast(event, data) {
+  if (io) io.emit(event, data);
+}
+
 export function emitGroup(groupId, event, data) {
   if (io) io.to('group:' + groupId).emit(event, data);
 }

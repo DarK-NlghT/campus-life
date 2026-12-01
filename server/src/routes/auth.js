@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query, one } from '../db.js';
 import { auth, sign, publicUser } from '../auth.js';
+import { broadcast } from '../realtime.js';
 
 const router = Router();
 
@@ -116,6 +117,8 @@ router.put('/me', auth, async (req, res) => {
     await query('UPDATE users SET avatar=NULL WHERE id=?', [req.user.id]);
   }
   const user = await one('SELECT * FROM users WHERE id=?', [req.user.id]);
+  // 头像 / 昵称变更后广播给所有在线用户，使对方页面实时刷新
+  broadcast('user:update', { id: user.id, name: user.name, avatar: user.avatar || null });
   res.json({ user: publicUser(user) });
 });
 
