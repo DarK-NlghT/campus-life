@@ -225,6 +225,8 @@ tr:last-child td{border-bottom:none;}
 /* ===== 聊天列表 ===== */
 .chat-item{padding:20px;margin-bottom:12px;cursor:pointer;transition:.15s;}
 .chat-item:hover{border-color:#BFDCF4;box-shadow:0 8px 20px rgba(10,45,90,.08);}
+.chat-item.unread{background:#F4F9FF;border-color:#CFE4F8;}
+.chat-item.unread .ellipsis{color:var(--ink);font-weight:600;}
 .empty-box{padding:30px;}
 
 /* ===== 可点击统计卡片 ===== */

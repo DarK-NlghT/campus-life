@@ -9,7 +9,7 @@
         搭子匹配 <span v-if="chat.buddyTotal" class="badge">{{ chat.buddyTotal }}</span>
       </button>
       <button :class="{ on: tab === 'trade' }" @click="switchTab('trade')">
-        二手沟通 <span v-if="chat.trade" class="badge">{{ chat.trade }}</span>
+        二手沟通 <span v-if="chat.tradeCount" class="badge">{{ chat.tradeCount }}</span>
       </button>
       <button :class="{ on: tab === 'remind' }" @click="switchTab('remind')">消息提醒</button>
     </div>
@@ -19,7 +19,7 @@
         <!-- 一对一搭子 -->
         <div class="h3" style="margin-bottom:10px">一对一</div>
         <div v-if="!privates.length" class="single empty-box"><div class="empty">暂无一对一私聊</div></div>
-        <div v-for="c in privates" :key="'p' + c.id" class="single chat-item" @click="$router.push('/pchat/' + c.id)">
+        <div v-for="c in privates" :key="'p' + c.id" class="single chat-item" :class="{ unread: chat.count('private:' + c.id) }" @click="$router.push('/pchat/' + c.id)">
           <div class="row between">
             <div class="row" style="gap:12px;min-width:0">
               <span class="avatar lg" :style="{ background: 'linear-gradient(135deg,#2F91DA,#0067C5)' }">{{ c.peerName.charAt(0) }}</span>
@@ -29,14 +29,15 @@
                 <div class="tiny ellipsis">{{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '已接受邀约，可以开始沟通了' }}</div>
               </div>
             </div>
-            <span class="tag">一对一</span>
+            <span v-if="chat.count('private:' + c.id)" class="badge">{{ chat.count('private:' + c.id) }}</span>
+            <span v-else class="tag">一对一</span>
           </div>
         </div>
 
         <!-- 搭子群聊 -->
         <div class="h3" style="margin:22px 0 10px">搭子群聊</div>
         <div v-if="!groups.length" class="single empty-box"><div class="empty">还没有加入任何群聊</div></div>
-        <div v-for="g in groups" :key="g.id" class="single chat-item" @click="$router.push('/chat/' + g.id)">
+        <div v-for="g in groups" :key="g.id" class="single chat-item" :class="{ unread: chat.count('group:' + g.id) }" @click="$router.push('/chat/' + g.id)">
           <div class="row between">
             <div class="row" style="gap:12px;min-width:0">
               <span class="avatar lg" :style="{ background: 'linear-gradient(135deg,#9A6100,#002E6E)' }">{{ g.name.charAt(0) }}</span>
@@ -47,6 +48,7 @@
               </div>
             </div>
             <div class="row" style="gap:8px">
+              <span v-if="chat.count('group:' + g.id)" class="badge">{{ chat.count('group:' + g.id) }}</span>
               <span v-if="g.pendingCount" class="badge">{{ g.pendingCount }}</span>
               <button class="btn btn-outline btn-sm" @click.stop="$router.push('/group/' + g.id)">群资料</button>
             </div>
@@ -56,14 +58,17 @@
 
       <template v-else-if="tab === 'trade'">
         <div v-if="!trades.length" class="single empty-box"><div class="empty">暂无买卖沟通</div></div>
-        <div v-for="c in trades" :key="c.id" class="single chat-item" @click="$router.push('/trade/' + c.id)">
+        <div v-for="c in trades" :key="c.id" class="single chat-item" :class="{ unread: chat.count('trade:' + c.id) }" @click="$router.push('/trade/' + c.id)">
           <div class="row between">
             <div>
               <div style="font-size:16px;font-weight:700">{{ c.title }}</div>
               <div class="tiny">{{ c.role === 'buyer' ? '卖家' : '买家' }}：{{ c.peerName }} · ¥{{ c.price.toFixed(2) }}</div>
               <div class="tiny ellipsis">{{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '暂无消息' }}</div>
             </div>
-            <span class="status" :class="c.productStatus === '在售' ? 'done' : 'cancel'">{{ c.productStatus }}</span>
+            <div class="row" style="gap:8px">
+              <span v-if="chat.count('trade:' + c.id)" class="badge">{{ chat.count('trade:' + c.id) }}</span>
+              <span class="status" :class="c.productStatus === '在售' ? 'done' : 'cancel'">{{ c.productStatus }}</span>
+            </div>
           </div>
         </div>
       </template>
@@ -144,8 +149,6 @@ async function readAll() {
 
 function switchTab(t) {
   tab.value = t;
-  if (t === 'group') chat.clearGroup();
-  else if (t === 'trade') chat.clearTrade();
 }
 
 onMounted(load);
