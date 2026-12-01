@@ -41,6 +41,17 @@ router.get('/sent', auth, async (req, res) => {
   res.json(rows);
 });
 
+// 查询我对某位搭子的匿名评价（用于按钮显示「保存并修改」）
+router.get('/buddy/:userId', auth, async (req, res) => {
+  const rid = Number(req.params.userId);
+  const row = await one(
+    `SELECT id,punctual,feeling,promise,note,status FROM reviews
+     WHERE reviewer_id=? AND reviewee_id=? ORDER BY id DESC LIMIT 1`,
+    [req.user.id, rid]
+  );
+  res.json({ reviewed: !!row, review: row || null });
+});
+
 // 匿名评价某位搭子（我的历史搭子页直接评价，不通知被评价人）
 router.post('/buddy', auth, async (req, res) => {
   const rid = Number((req.body || {}).revieweeId);
@@ -54,7 +65,7 @@ router.post('/buddy', auth, async (req, res) => {
   if (p === 0 && f === 0 && c === 0) return res.status(400).json({ message: '至少一项评分大于 0' });
   const note = String((req.body || {}).note || '').slice(0, 300);
   const exist = await one(
-    'SELECT id FROM reviews WHERE reviewer_id=? AND reviewee_id=? AND invite_id IS NULL',
+    'SELECT id FROM reviews WHERE reviewer_id=? AND reviewee_id=? ORDER BY id DESC LIMIT 1',
     [req.user.id, rid]
   );
   if (exist) {

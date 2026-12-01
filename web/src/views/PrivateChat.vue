@@ -4,7 +4,7 @@
     <div v-if="loading" class="single mt12"><div class="empty">加载中…</div></div>
     <template v-else-if="chat">
       <div class="page-head" style="margin-top:6px">
-        <div class="pt">一对一搭子私聊</div>
+        <div class="pt">{{ closed ? '历史消息' : '一对一搭子私聊' }}</div>
         <div class="ps">{{ chat.title }} · 与 {{ chat.peer.name }} · {{ chat.place }}</div>
       </div>
       <div class="single tight">
@@ -13,7 +13,7 @@
             <span class="avatar">{{ chat.peer.name.charAt(0) }}</span>
             <div style="flex:1">
               <div style="font-weight:600">{{ chat.peer.name }}</div>
-              <div class="tiny">{{ chat.peer.college }} · 一对一私聊 · 实时同步</div>
+              <div class="tiny">{{ chat.peer.college }} · {{ closed ? '邀约已结束 · 仅供查看' : '一对一私聊 · 实时同步' }}</div>
             </div>
             <button class="btn btn-ghost btn-sm" @click="$router.push('/invite/' + chat.inviteId)">查看邀约</button>
           </div>
@@ -25,7 +25,10 @@
             </div>
             <div v-if="!messages.length" class="empty">你们已互相匹配，发条消息约时间地点吧</div>
           </div>
-          <div class="composer">
+          <div v-if="closed" class="closed-note">
+            <b>本次邀约已结束</b>，聊天已归档，只能查看历史消息，不能再发送。
+          </div>
+          <div v-else class="composer">
             <input v-model.trim="text" placeholder="输入消息…" @keydown.enter.prevent="send">
             <button class="btn btn-primary" @click="send">发送</button>
           </div>
@@ -36,7 +39,7 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../api';
 import { connectSocket } from '../socket';
@@ -53,6 +56,8 @@ const loading = ref(true);
 const bodyEl = ref(null);
 const chatId = Number(route.params.id);
 let socket = null;
+
+const closed = computed(() => chat.value && ['已完成', '已取消'].includes(chat.value.inviteStatus));
 
 function normalize(m) {
   return {

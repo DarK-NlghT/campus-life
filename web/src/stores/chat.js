@@ -7,8 +7,9 @@ export const useChat = defineStore('chat', {
     privateCount: s => sumBy(s.unread, 'private:'),
     groupCount: s => sumBy(s.unread, 'group:'),
     tradeCount: s => sumBy(s.unread, 'trade:'),
+    buddyChatCount: s => sumBy(s.unread, 'buddy:'),
     buddyTotal() { return this.privateCount + this.groupCount; },
-    total() { return this.privateCount + this.groupCount + this.tradeCount; }
+    total() { return this.privateCount + this.groupCount + this.tradeCount + this.buddyChatCount; }
   },
   actions: {
     increase({ kind, id }) {

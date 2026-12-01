@@ -62,6 +62,16 @@ router.post('/start', auth, blockSuspended, async (req, res) => {
   res.json({ id: r.insertId });
 });
 
+// 交易结束（买家确认收货 / 商品被下架）后聊天归档只读
+async function isTradeClosed(c) {
+  if (c.product_status === '已下架') return true;
+  const done = await one(
+    "SELECT id FROM orders WHERE product_id=? AND buyer_id=? AND status='已完成' LIMIT 1",
+    [c.product_id, c.buyer_id]
+  );
+  return !!done;
+}
+
 router.get('/:id', auth, async (req, res) => {
   const c = await loadConvo(Number(req.params.id), req.user.id);
   if (!c) return res.status(404).json({ message: '会话不存在' });
@@ -76,6 +86,7 @@ router.get('/:id', auth, async (req, res) => {
     price: Number(c.price),
     productStatus: c.product_status,
     pickup: c.pickup,
+    closed: await isTradeClosed(c),
     peerName: c.buyer_id === req.user.id ? c.seller_name : c.buyer_name,
     role: c.buyer_id === req.user.id ? 'buyer' : 'seller',
     messages: msgs.map(m => ({
@@ -88,6 +99,9 @@ router.get('/:id', auth, async (req, res) => {
 router.post('/:id/messages', auth, checkSilence, async (req, res) => {
   const c = await loadConvo(Number(req.params.id), req.user.id);
   if (!c) return res.status(404).json({ message: '会话不存在' });
+  if (await isTradeClosed(c)) {
+    return res.status(403).json({ message: '本次交易已结束，聊天已归档，只能查看历史消息' });
+  }
   const content = String((req.body || {}).content || '').trim().slice(0, 500);
   if (!content) return res.status(400).json({ message: '消息不能为空' });
   const hit = await findSensitive(content);

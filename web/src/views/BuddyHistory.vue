@@ -3,7 +3,7 @@
     <div class="back" @click="$router.push('/my')">← 返回我的</div>
     <div class="page-head" style="margin-top:6px">
       <div class="pt">我的历史搭子</div>
-      <div class="ps">一起参与过已匹配/已完成邀约的同学，可直接匿名评价</div>
+      <div class="ps">一起参与过已匹配/已完成邀约的同学。联系需对方同意，评价完全匿名</div>
     </div>
 
     <div v-if="loading" class="single"><div class="empty">加载中…</div></div>
@@ -22,7 +22,9 @@
             </div>
           </div>
           <div class="row" style="gap:8px;flex:none">
-            <button class="btn btn-outline btn-sm" @click="chatWith(b)">联系</button>
+            <button class="btn btn-outline btn-sm" :disabled="stateOf(b.id) === '待同意'" @click="contact(b)">
+              {{ stateOf(b.id) === '待同意' ? '等待同意' : '联系' }}
+            </button>
             <button class="btn btn-primary btn-sm" @click="openReview(b)">评价</button>
           </div>
         </div>
@@ -56,7 +58,9 @@
         <div class="form-error" v-if="error">{{ error }}</div>
         <div class="modal-actions">
           <button class="btn btn-outline" @click="reviewing = null">取消</button>
-          <button class="btn btn-primary" :disabled="submitting" @click="submitReview">{{ submitting ? '提交中…' : '匿名提交' }}</button>
+          <button class="btn btn-primary" :disabled="submitting" @click="submitReview">
+            {{ submitting ? '提交中…' : (reviewed ? '保存并修改' : '匿名提交') }}
+          </button>
         </div>
       </div>
     </div>
@@ -73,8 +77,11 @@ const ui = useUi();
 const router = useRouter();
 const loading = ref(true);
 const list = ref([]);
+const buddyChats = ref([]);
+const outgoing = ref([]);
 
 const reviewing = ref(null);
+const reviewed = ref(false);
 const submitting = ref(false);
 const error = ref('');
 const form = reactive({ punctual: 0, feeling: 0, promise: 0, note: '' });
@@ -84,10 +91,18 @@ const starDefs = [
   { key: 'promise', label: '履约完成' }
 ];
 
+function stateOf(userId) {
+  const r = outgoing.value.find(x => x.target_id === userId);
+  return r ? r.status : null;
+}
+
 async function load() {
   loading.value = true;
   try {
     list.value = await api.get('/auth/buddies/history');
+    const [chats, reqs] = await Promise.all([api.get('/buddies/chats'), api.get('/buddies/requests')]);
+    buddyChats.value = chats;
+    outgoing.value = reqs.outgoing || [];
   } catch (e) {
     ui.toast(e.message);
   } finally {
@@ -95,27 +110,45 @@ async function load() {
   }
 }
 
-async function chatWith(b) {
+async function contact(b) {
+  const existing = buddyChats.value.find(c => c.peer.id === b.id);
+  if (existing) {
+    router.push('/bchat/' + existing.id);
+    return;
+  }
   try {
-    const pcs = await api.get('/private/list');
-    const exist = pcs.find(c => c.peerName === b.name);
-    if (exist) {
-      router.push('/pchat/' + exist.id);
+    const r = await api.post('/buddies/request', { targetId: b.id });
+    if (r.chatId) {
+      router.push('/bchat/' + r.chatId);
       return;
     }
-    ui.toast('暂时没有和 ' + b.name + ' 的一对一私聊，可在邀约群聊中联系');
+    ui.toast('已发送联系请求，等待对方同意');
+    await load();
   } catch (e) {
     ui.toast(e.message);
   }
 }
 
-function openReview(b) {
+async function openReview(b) {
   reviewing.value = b;
-  form.punctual = 5;
-  form.feeling = 5;
-  form.promise = 5;
-  form.note = '';
   error.value = '';
+  try {
+    const r = await api.get('/reviews/buddy/' + b.id);
+    reviewed.value = !!r.reviewed;
+    if (r.reviewed) {
+      form.punctual = r.review.punctual;
+      form.feeling = r.review.feeling;
+      form.promise = r.review.promise;
+      form.note = r.review.note || '';
+    } else {
+      form.punctual = 5;
+      form.feeling = 5;
+      form.promise = 5;
+      form.note = '';
+    }
+  } catch (e) {
+    ui.toast(e.message);
+  }
 }
 
 async function submitReview() {
@@ -133,7 +166,8 @@ async function submitReview() {
       promise: form.promise,
       note: form.note
     });
-    ui.toast('已匿名提交评价');
+    ui.toast(reviewed.value ? '已匿名更新评价' : '已匿名提交评价');
+    reviewed.value = true;
     reviewing.value = null;
   } catch (e) {
     error.value = e.message;

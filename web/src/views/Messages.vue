@@ -11,6 +11,9 @@
       <button :class="{ on: tab === 'trade' }" @click="switchTab('trade')">
         二手沟通 <span v-if="chat.tradeCount" class="badge">{{ chat.tradeCount }}</span>
       </button>
+      <button :class="{ on: tab === 'history' }" @click="switchTab('history')">
+        历史搭子 <span v-if="buddyCount" class="badge">{{ buddyCount }}</span>
+      </button>
       <button :class="{ on: tab === 'remind' }" @click="switchTab('remind')">消息提醒</button>
     </div>
 
@@ -30,6 +33,7 @@
               </div>
             </div>
             <span v-if="chat.count('private:' + c.id)" class="badge">{{ chat.count('private:' + c.id) }}</span>
+            <span v-else-if="['已完成','已取消'].includes(c.inviteStatus)" class="tag">查看历史消息</span>
             <span v-else class="tag">一对一</span>
           </div>
         </div>
@@ -73,6 +77,59 @@
         </div>
       </template>
 
+      <template v-else-if="tab === 'history'">
+        <div class="h3" style="margin-bottom:10px">待处理联系请求</div>
+        <div v-if="!pendingIncoming.length" class="single empty-box"><div class="empty">暂无待处理的联系请求</div></div>
+        <div v-for="r in pendingIncoming" :key="'r' + r.id" class="single chat-item">
+          <div class="row between">
+            <div class="row" style="gap:12px;min-width:0">
+              <img v-if="r.avatar" class="avatar lg" :src="r.avatar" style="object-fit:cover">
+              <span v-else class="avatar lg" :style="{ background: 'linear-gradient(135deg,#2F91DA,#0067C5)' }">{{ r.name.charAt(0) }}</span>
+              <div style="min-width:0">
+                <div style="font-size:16px;font-weight:700">{{ r.name }}</div>
+                <div class="tiny">{{ r.college }} · {{ r.account }}</div>
+                <div class="tiny">请求在历史搭子中与你联系</div>
+              </div>
+            </div>
+            <div class="row" style="gap:8px">
+              <button class="btn btn-primary btn-sm" @click="decide(r.id, 'approve')">同意</button>
+              <button class="btn btn-outline btn-sm" @click="decide(r.id, 'reject')">拒绝</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="h3" style="margin:22px 0 10px">已同意的历史搭子</div>
+        <div v-if="!buddyChats.length" class="single empty-box"><div class="empty">还没有已同意的历史搭子</div></div>
+        <div v-for="c in buddyChats" :key="'b' + c.id" class="single chat-item" :class="{ unread: chat.count('buddy:' + c.id) }" @click="$router.push('/bchat/' + c.id)">
+          <div class="row between">
+            <div class="row" style="gap:12px;min-width:0">
+              <img v-if="c.peer.avatar" class="avatar lg" :src="c.peer.avatar" style="object-fit:cover">
+              <span v-else class="avatar lg" :style="{ background: 'linear-gradient(135deg,#9A6100,#002E6E)' }">{{ c.peer.name.charAt(0) }}</span>
+              <div style="min-width:0">
+                <div style="font-size:16px;font-weight:700">{{ c.peer.name }}</div>
+                <div class="tiny">{{ c.peer.college }}</div>
+                <div class="tiny ellipsis">{{ c.lastMessage ? c.lastMessage.user + '：' + c.lastMessage.content : '已同意联系，可以开始聊天了' }}</div>
+              </div>
+            </div>
+            <span v-if="chat.count('buddy:' + c.id)" class="badge">{{ chat.count('buddy:' + c.id) }}</span>
+            <span v-else class="tag">历史搭子</span>
+          </div>
+        </div>
+
+        <template v-if="pendingOutgoing.length">
+          <div class="h3" style="margin:22px 0 10px">等待对方同意</div>
+          <div v-for="r in pendingOutgoing" :key="'o' + r.id" class="single chat-item">
+            <div class="row between">
+              <div>
+                <div style="font-size:15px;font-weight:600">{{ r.name }}</div>
+                <div class="tiny">{{ r.college }}</div>
+              </div>
+              <span class="status cancel">等待同意</span>
+            </div>
+          </div>
+        </template>
+      </template>
+
       <template v-else>
         <div class="row between" style="margin-bottom:12px">
           <span class="tiny">共 {{ notifications.length }} 条提醒</span>
@@ -96,7 +153,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '../api';
 import { useAuth } from '../stores/auth';
@@ -112,6 +169,13 @@ const groups = ref([]);
 const privates = ref([]);
 const trades = ref([]);
 const notifications = ref([]);
+const buddyChats = ref([]);
+const incomingReqs = ref([]);
+const outgoingReqs = ref([]);
+
+const pendingIncoming = computed(() => incomingReqs.value.filter(r => r.status === '待同意'));
+const pendingOutgoing = computed(() => outgoingReqs.value.filter(r => r.status === '待同意'));
+const buddyCount = computed(() => chat.buddyChatCount);
 
 async function load() {
   try {
@@ -120,7 +184,23 @@ async function load() {
       groups.value = g;
       privates.value = p;
     } else if (tab.value === 'trade') trades.value = await api.get('/trade/list');
-    else notifications.value = await api.get('/notifications');
+    else if (tab.value === 'history') {
+      const [chats, reqs] = await Promise.all([api.get('/buddies/chats'), api.get('/buddies/requests')]);
+      buddyChats.value = chats;
+      incomingReqs.value = reqs.incoming || [];
+      outgoingReqs.value = reqs.outgoing || [];
+    } else notifications.value = await api.get('/notifications');
+  } catch (e) {
+    ui.toast(e.message);
+  }
+}
+
+async function decide(id, action) {
+  try {
+    const r = await api.post('/buddies/requests/' + id + '/decision', { action });
+    ui.toast(action === 'approve' ? '已同意，可开始聊天' : '已拒绝该请求');
+    await load();
+    if (action === 'approve' && r.chatId) router.push('/bchat/' + r.chatId);
   } catch (e) {
     ui.toast(e.message);
   }

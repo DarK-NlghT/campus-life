@@ -76,16 +76,18 @@ function bindSocket() {
     if (!data) return;
     const onThisChat =
       (data.kind === 'private' && route.path === '/pchat/' + data.chatId) ||
+      (data.kind === 'buddy' && route.path === '/bchat/' + data.chatId) ||
       (data.kind === 'group' && route.path === '/chat/' + data.groupId) ||
       (data.kind === 'trade' && route.path === '/trade/' + data.conversationId);
     if (onThisChat) return;
-    const id = data.kind === 'private' ? data.chatId
+    const id = (data.kind === 'private' || data.kind === 'buddy') ? data.chatId
       : data.kind === 'group' ? data.groupId
       : data.conversationId;
     chat.increase({ kind: data.kind, id });
     const short = String(data.content || '').slice(0, 24);
     if (data.kind === 'group') ui.toast(`群聊「${data.groupName}」${data.fromName}：${short}`);
     else if (data.kind === 'trade') ui.toast(`${data.fromName} 在二手沟通中发来消息：${short}`);
+    else if (data.kind === 'buddy') ui.toast(`${data.fromName} 在历史搭子中发来消息：${short}`);
     else ui.toast(`${data.fromName} 私聊你：${short}`);
   });
 }
@@ -98,6 +100,7 @@ onMounted(() => {
 watch(() => route.path, p => {
   let m;
   if ((m = p.match(/^\/pchat\/(\d+)/))) chat.clear('private:' + m[1]);
+  else if ((m = p.match(/^\/bchat\/(\d+)/))) chat.clear('buddy:' + m[1]);
   else if ((m = p.match(/^\/chat\/(\d+)/))) chat.clear('group:' + m[1]);
   else if ((m = p.match(/^\/trade\/(\d+)/))) chat.clear('trade:' + m[1]);
 }, { immediate: true });

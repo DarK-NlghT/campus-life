@@ -281,6 +281,34 @@ const SCHEMA = [
     name VARCHAR(32) NOT NULL UNIQUE,
     sort INT NOT NULL DEFAULT 1,
     status ENUM('启用','停用') NOT NULL DEFAULT '启用'
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  `CREATE TABLE IF NOT EXISTS buddy_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    requester_id INT NOT NULL,
+    target_id INT NOT NULL,
+    status ENUM('待同意','已同意','已拒绝') NOT NULL DEFAULT '待同意',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    responded_at DATETIME NULL,
+    UNIQUE KEY uk_pair (requester_id, target_id),
+    KEY idx_target (target_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  `CREATE TABLE IF NOT EXISTS buddy_chats (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_a INT NOT NULL,
+    user_b INT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_pair (user_a, user_b)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+  `CREATE TABLE IF NOT EXISTS buddy_messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    chat_id INT NOT NULL,
+    user_id INT NOT NULL,
+    content VARCHAR(500) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_chat (chat_id, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
 ];
 

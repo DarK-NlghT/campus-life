@@ -227,6 +227,11 @@ tr:last-child td{border-bottom:none;}
 .chat-item:hover{border-color:#BFDCF4;box-shadow:0 8px 20px rgba(10,45,90,.08);}
 .chat-item.unread{background:#F4F9FF;border-color:#CFE4F8;}
 .chat-item.unread .ellipsis{color:var(--ink);font-weight:600;}
+
+/* 已结束会话的只读提示 */
+.closed-note{margin:12px 0 4px;padding:14px 16px;border-radius:12px;background:#F3F6FA;border:1px dashed #D5E0EC;color:var(--gray);font-size:13px;text-align:center;}
+.closed-note b{color:var(--ink);}
+.seg{flex-wrap:wrap;}
 .empty-box{padding:30px;}
 
 /* ===== 可点击统计卡片 ===== */

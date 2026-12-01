@@ -17,7 +17,7 @@
             </div>
             <button class="btn btn-ghost btn-sm" @click="$router.push('/product/' + convo.productId)">查看商品</button>
           </div>
-          <div v-if="convo.role === 'seller'" class="row between" style="margin-top:12px">
+          <div v-if="convo.role === 'seller' && !convo.closed" class="row between" style="margin-top:12px">
             <span class="tiny">当前价格 ¥{{ convo.price.toFixed(2) }} · 商品{{ convo.productStatus }}</span>
             <button class="btn btn-outline btn-sm" @click="showPrice = true">改价格</button>
           </div>
@@ -29,7 +29,10 @@
             </div>
             <div v-if="!messages.length" class="empty">还没有消息</div>
           </div>
-          <div class="composer">
+          <div v-if="convo.closed" class="closed-note">
+            <b>本次交易已结束</b>，聊天已归档，只能查看历史消息，不能再发送。
+          </div>
+          <div v-else class="composer">
             <input v-model.trim="text" placeholder="输入消息…" @keydown.enter.prevent="send">
             <button class="btn btn-primary" @click="send">发送</button>
           </div>

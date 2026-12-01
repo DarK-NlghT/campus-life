@@ -77,6 +77,9 @@ router.get('/:id', auth, async (req, res) => {
 router.post('/:id/messages', auth, checkSilence, async (req, res) => {
   const c = await loadChat(Number(req.params.id), req.user.id);
   if (!c) return res.status(404).json({ message: '私聊不存在或无权访问' });
+  if (['已完成', '已取消'].includes(c.invite_status)) {
+    return res.status(403).json({ message: '本次邀约已结束，聊天已归档，只能查看历史消息' });
+  }
   const content = String((req.body || {}).content || '').trim().slice(0, 500);
   if (!content) return res.status(400).json({ message: '消息不能为空' });
   const hit = await findSensitive(content);

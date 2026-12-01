@@ -89,8 +89,10 @@ router.get('/recs/list', auth, async (req, res) => {
 router.get('/:id', auth, async (req, res) => {
   const id = Number(req.params.id);
   const g = await one(
-    `SELECT g.*, u.name AS owner_name, (SELECT COUNT(*) FROM group_members m WHERE m.group_id=g.id) AS member_count
-     FROM buddy_groups g JOIN users u ON u.id=g.owner_id WHERE g.id=?`, [id]
+    `SELECT g.*, u.name AS owner_name, i.status AS invite_status,
+      (SELECT COUNT(*) FROM group_members m WHERE m.group_id=g.id) AS member_count
+     FROM buddy_groups g JOIN users u ON u.id=g.owner_id
+     LEFT JOIN invites i ON i.id=g.invite_id WHERE g.id=?`, [id]
   );
   if (!g) return res.status(404).json({ message: '群聊不存在' });
   const members = await query(
@@ -117,6 +119,8 @@ router.get('/:id', auth, async (req, res) => {
     ownerName: g.owner_name,
     isOpen: !!g.is_open,
     inviteId: g.invite_id,
+    inviteStatus: g.invite_status,
+    archived: ['已完成', '已取消'].includes(g.invite_status),
     memberCount: g.member_count,
     members,
     isMember: mine,

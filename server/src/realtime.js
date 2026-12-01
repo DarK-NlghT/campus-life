@@ -22,6 +22,10 @@ export function emitPrivate(chatId, event, data) {
   if (io) io.to('private:' + chatId).emit(event, data);
 }
 
+export function emitBuddy(chatId, event, data) {
+  if (io) io.to('buddy:' + chatId).emit(event, data);
+}
+
 export async function notify(userId, category, title, content, link, event = 'notification:new') {
   const r = await query(
     'INSERT INTO notifications (user_id,category,title,content,link) VALUES (?,?,?,?,?)',

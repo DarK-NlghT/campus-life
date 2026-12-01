@@ -14,7 +14,7 @@
             <span class="avatar">{{ group.name.charAt(0) }}</span>
             <div style="flex:1">
               <div style="font-weight:600">{{ group.name }}</div>
-              <div class="tiny">{{ group.isOpen ? '对外开放' : '已关闭对外 · 仅成员可见' }} · 消息实时同步</div>
+              <div class="tiny">{{ group.isOpen ? '对外开放' : '已关闭对外 · 仅成员可见' }} · {{ group.archived ? '邀约已结束 · 仅供查看' : '消息实时同步' }}</div>
             </div>
             <button class="btn btn-ghost btn-sm" @click="$router.push('/group/' + group.id)">群资料</button>
           </div>
@@ -28,12 +28,15 @@
                 <div class="tiny" v-if="m.user_id !== auth.user.id" style="opacity:.75;margin-bottom:2px">{{ m.user_name }}</div>
                 <div>{{ m.recalled ? '消息已撤回' : m.content }}</div>
                 <div class="t">{{ m.created_at }}</div>
-                <div v-if="m.user_id === auth.user.id && !m.recalled" class="tool" @click="recall(m)">撤回</div>
+                <div v-if="m.user_id === auth.user.id && !m.recalled && !group.archived" class="tool" @click="recall(m)">撤回</div>
               </div>
             </template>
             <div v-else class="empty">还没有消息，打个招呼吧</div>
           </div>
-          <div v-if="group.isMember" class="composer">
+          <div v-if="group.archived" class="closed-note">
+            <b>本次邀约已结束</b>，群聊已归档，只能查看历史消息，不能再发送。
+          </div>
+          <div v-else-if="group.isMember" class="composer">
             <input v-model.trim="text" placeholder="输入消息…" @keydown.enter.prevent="send">
             <button class="btn btn-primary" :disabled="sending" @click="send">发送</button>
           </div>

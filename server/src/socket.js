@@ -1,6 +1,6 @@
 import { verify } from './auth.js';
 import { query, one } from './db.js';
-import { setIO, emitGroup, emitTrade, emitPrivate, emitUser, findSensitive } from './realtime.js';
+import { setIO, emitGroup, emitTrade, emitPrivate, emitBuddy, emitUser, findSensitive } from './realtime.js';
 
 export function initSocket(io) {
   setIO(io);
@@ -46,6 +46,14 @@ export function initSocket(io) {
         if (!text) return;
         const member = await one('SELECT id FROM group_members WHERE group_id=? AND user_id=?', [gid, user.id]);
         if (!member) return;
+        // 邀约已完成/已取消 → 群聊归档，只读
+        const gInv = await one(
+          'SELECT i.status AS invite_status FROM buddy_groups g LEFT JOIN invites i ON i.id=g.invite_id WHERE g.id=?', [gid]
+        );
+        if (gInv && ['已完成', '已取消'].includes(gInv.invite_status)) {
+          if (typeof ack === 'function') ack({ error: '本次邀约已结束，群聊已归档，只能查看历史消息' });
+          return;
+        }
         const hit = await findSensitive(text);
         if (hit) {
           if (typeof ack === 'function') ack({ error: '消息包含敏感词「' + hit + '」' });
@@ -108,8 +116,19 @@ export function initSocket(io) {
       }
       const text = String(content || '').trim().slice(0, 500);
       if (!text) return;
-      const c = await one('SELECT * FROM trade_conversations WHERE id=?', [conversationId]);
+      const c = await one(
+        `SELECT tc.*, p.status AS product_status FROM trade_conversations tc
+         LEFT JOIN products p ON p.id=tc.product_id WHERE tc.id=?`, [conversationId]
+      );
       if (!c || (c.buyer_id !== user.id && c.seller_id !== user.id)) return;
+      const doneOrder = await one(
+        "SELECT id FROM orders WHERE product_id=? AND buyer_id=? AND status='已完成' LIMIT 1",
+        [c.product_id, c.buyer_id]
+      );
+      if (doneOrder || c.product_status === '已下架') {
+        if (typeof ack === 'function') ack({ error: '本次交易已结束，聊天已归档，只能查看历史消息' });
+        return;
+      }
       const hit = await findSensitive(text);
       if (hit) {
         if (typeof ack === 'function') ack({ error: '消息包含敏感词「' + hit + '」' });
@@ -149,8 +168,15 @@ export function initSocket(io) {
       }
       const text = String(content || '').trim().slice(0, 500);
       if (!text) return;
-      const c = await one('SELECT * FROM private_chats WHERE id=?', [chatId]);
+      const c = await one(
+        `SELECT pc.*, i.status AS invite_status FROM private_chats pc
+         LEFT JOIN invites i ON i.id=pc.invite_id WHERE pc.id=?`, [chatId]
+      );
       if (!c || (c.owner_id !== user.id && c.partner_id !== user.id)) return;
+      if (['已完成', '已取消'].includes(c.invite_status)) {
+        if (typeof ack === 'function') ack({ error: '本次邀约已结束，聊天已归档，只能查看历史消息' });
+        return;
+      }
       const hit = await findSensitive(text);
       if (hit) {
         if (typeof ack === 'function') ack({ error: '消息包含敏感词「' + hit + '」' });
@@ -168,6 +194,49 @@ export function initSocket(io) {
         kind: 'private', chatId: c.id, fromName: user.name, content: text
       });
       if (typeof ack === 'function') ack({ ok: true, message: payload });
+    });
+
+    // ===== 历史搭子聊天 =====
+    socket.on('buddy:join', async ({ chatId }) => {
+      const c = await one('SELECT * FROM buddy_chats WHERE id=?', [chatId]);
+      if (c && (c.user_a === user.id || c.user_b === user.id)) socket.join('buddy:' + chatId);
+    });
+
+    socket.on('buddy:leave', ({ chatId }) => {
+      socket.leave('buddy:' + chatId);
+    });
+
+    socket.on('buddy:send', async ({ chatId, content }, ack) => {
+      try {
+        const fresh = await one('SELECT status FROM users WHERE id=?', [user.id]);
+        if (fresh?.status === '临时禁用') {
+          if (typeof ack === 'function') ack({ error: '你的账号已被禁言，暂时无法发送消息' });
+          return;
+        }
+        const text = String(content || '').trim().slice(0, 500);
+        if (!text) return;
+        const c = await one('SELECT * FROM buddy_chats WHERE id=?', [chatId]);
+        if (!c || (c.user_a !== user.id && c.user_b !== user.id)) return;
+        const hit = await findSensitive(text);
+        if (hit) {
+          if (typeof ack === 'function') ack({ error: '消息包含敏感词「' + hit + '」' });
+          return;
+        }
+        const r = await query('INSERT INTO buddy_messages (chat_id,user_id,content) VALUES (?,?,?)',
+          [c.id, user.id, text]);
+        const payload = {
+          id: r.insertId, chat_id: c.id, user_id: user.id, user_name: user.name,
+          content: text, created_at: new Date().toISOString()
+        };
+        emitBuddy(c.id, 'buddy:new', payload);
+        const peerId = c.user_a === user.id ? c.user_b : c.user_a;
+        emitUser(peerId, 'message:new', {
+          kind: 'buddy', chatId: c.id, fromName: user.name, content: text
+        });
+        if (typeof ack === 'function') ack({ ok: true, message: payload });
+      } catch {
+        if (typeof ack === 'function') ack({ error: '发送失败' });
+      }
     });
 
     socket.on('disconnect', () => {});

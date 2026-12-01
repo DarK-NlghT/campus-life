@@ -20,6 +20,7 @@ const routes = [
   { path: '/sell/:id', component: () => import('./views/ProductForm.vue') },
   { path: '/trade/:id', component: () => import('./views/TradeChat.vue') },
   { path: '/pchat/:id', component: () => import('./views/PrivateChat.vue') },
+  { path: '/bchat/:id', component: () => import('./views/BuddyChat.vue') },
   { path: '/my', component: () => import('./views/My.vue') },
   { path: '/my/invites', component: () => import('./views/MyInvites.vue') },
   { path: '/my/trade', component: () => import('./views/MyTrade.vue') },
